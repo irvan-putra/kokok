@@ -165,17 +165,16 @@ jobs:
             -Pandroid.injected.signing.key.alias=release \
             -Pandroid.injected.signing.key.password="${{ secrets.KOKOK_KEY_PASSWORD }}"
           cp app/build/outputs/apk/release/app-release.apk "kokok-v${VERSION_NAME}.apk"
-      - name: verify and hash
+      - name: verify
         run: |
           $ANDROID_HOME/build-tools/34.0.0/apksigner verify --print-certs "kokok-v${VERSION_NAME}.apk"
-          sha256sum "kokok-v${VERSION_NAME}.apk" | tee SHA256SUMS
+          sha256sum "kokok-v${VERSION_NAME}.apk"   # logged only; no SHA256SUMS asset
       - name: upload signed candidate for preventive byte gate
         uses: actions/upload-artifact@v4
         with:
           name: kokok-release-candidate
           path: |
             kokok-v${{ env.VERSION_NAME }}.apk
-            SHA256SUMS
           retention-days: 1
 
   candidate-bytes:
@@ -206,7 +205,6 @@ jobs:
           prerelease: true
           files: |
             dist/kokok-v${{ env.VERSION_NAME }}.apk
-            dist/SHA256SUMS
           body: |
             Experimental phone-first build with a local alarm-sound preview and device-sound chooser.
             Default sound remains until an explicit choice; no system-volume change.
