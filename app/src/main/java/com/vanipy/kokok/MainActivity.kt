@@ -386,16 +386,7 @@ class MainActivity : Activity() {
         })
 
         root.addView(button("check for update", topPad = 24) {
-            Thread {
-                val u = try { UpdateChecker.check(BuildConfig.VERSION_NAME) } catch (e: Exception) { null }
-                runOnUiThread {
-                    if (u == null) Toast.makeText(this, "no newer release found", Toast.LENGTH_SHORT).show()
-                    else {
-                        Toast.makeText(this, "downloading kokok ${u.version}", Toast.LENGTH_LONG).show()
-                        UpdateChecker.downloadAndPromptInstall(this, u)
-                    }
-                }
-            }.start()
+            UpdatePrompt.checkNow(this) // tindak-style: verified download, system installer confirms
         })
     }
 
