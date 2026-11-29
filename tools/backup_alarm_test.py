@@ -26,7 +26,7 @@ def action(name):
  subprocess.run(['python3','tools/uitap.py',name],check=True)
  adb('shell','cmd','statusbar','collapse')
 try:
- apk=Path('published.apk');assert hashlib.sha256(apk.read_bytes()).hexdigest()=='8550ba9651f5ee2bbd5ed08c893d8121a4331f33bf196648b1c879d631a60ce5'
+ apk=Path('published.apk');assert hashlib.sha256(apk.read_bytes()).hexdigest()=='905399bba8ada8805e86e9085bd18fb561518d58176795224d38aed5d953e41a'
  adb('install','-r',str(apk));adb('shell','pm','grant',P,'android.permission.POST_NOTIFICATIONS');adb('root');adb('wait-for-device')
  adb('shell','wm','size','1080x1920');adb('shell','wm','density','420');adb('shell','am','start','-n',P+'/.MainActivity');time.sleep(3);adb('shell','am','force-stop',P)
  # FeedStore's normal original schema, not a production feed update.
@@ -47,7 +47,7 @@ try:
  wait(lambda:state()['original']['status']=='fired');assert service();assert state()['backup-30']['status']=='dismissed';assert state()['backup-15']['status']=='scheduled';shot('original-ring.png')
  action('dismiss');wait(lambda:state()['original']['status']=='dismissed');assert state()['backup-15']==snoozed
  wait(lambda:state()['backup-15']['status']=='fired');assert service();shot('backup-snooze-rering.png');action('dismiss');wait(lambda:state()['backup-15']['status']=='dismissed');assert state()['original']['status']=='dismissed'
- (OUT/'final-alarm-records.json').write_text(json.dumps(state(),indent=2));(OUT/'result.txt').write_text('PASS published0.2.0 synthetic three-alarm chain. First backup dismissal preserved other records; second backup snoozed without changing original; original rang and dismissed while backup remained scheduled; snoozed backup re-rang. Compressed offsets, no physical-phone proof and no real feed mutation.\n');print((OUT/'result.txt').read_text())
+ (OUT/'final-alarm-records.json').write_text(json.dumps(state(),indent=2));(OUT/'result.txt').write_text('PASS published0.3.1 synthetic three-alarm chain. First backup dismissal preserved other records; second backup snoozed without changing original; original rang and dismissed while backup remained scheduled; snoozed backup re-rang. Compressed offsets, no physical-phone proof and no real feed mutation.\n');print((OUT/'result.txt').read_text())
 except BaseException:
  import traceback
  (OUT/'failure.txt').write_text(traceback.format_exc())
