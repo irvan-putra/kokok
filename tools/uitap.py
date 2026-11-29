@@ -12,10 +12,14 @@ import re
 import subprocess
 import sys
 import time
+import xml.sax.saxutils as xsx
 
 label = sys.argv[1]
+# uiautomator dump XML-escapes attribute text, so a label like
+# "Sync Alarms & Reminders" appears as "Sync Alarms &amp; Reminders".
+xml_label = xsx.escape(label, {'"': '&quot;'})
 pat = re.compile(
-    r'text="(' + re.escape(label) + r')"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"',
+    r'text="(' + re.escape(xml_label) + r')"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"',
     re.IGNORECASE)
 
 for _attempt in range(4):
