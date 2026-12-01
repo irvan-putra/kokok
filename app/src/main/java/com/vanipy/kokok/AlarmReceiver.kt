@@ -29,6 +29,10 @@ class AlarmReceiver : BroadcastReceiver() {
 
         context.startForegroundService(Intent(context, AlarmRingService::class.java)
             .putExtra("id", id).putExtra("label", label).putExtra("snooze", snooze))
+
+        // Only after the ring is started: close the optional night microphone so it
+        // is never open while an alarm rings. Failure here cannot affect the alarm.
+        NightNoiseService.stop(context)
     }
 
     companion object {

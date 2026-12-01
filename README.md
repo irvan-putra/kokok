@@ -73,6 +73,7 @@ plus an optional message you choose to send yourself.
 | `WAKE_LOCK` / `VIBRATE` | wake and alert while ringing |
 | `INTERNET` | feed sync + update check |
 | `REQUEST_INSTALL_PACKAGES` | optional in-app update via the system installer |
+| `RECORD_AUDIO` / `FOREGROUND_SERVICE_MICROPHONE` | only the optional, off-by-default night noise levels below; never used unless you tap start |
 
 The setup checklist on the main screen reads the actual runtime values on your phone
 (Android release, exact-alarm grant, full-screen intent, notifications, battery
@@ -125,7 +126,7 @@ choices. Never publish keys, plaintext alarms, or personal pairing configuration
 
 ## Optional estimated sleep (0.2.0 experiment)
 
-Sleep monitoring is off by default. Enable it on the phone and grant Android's Physical activity permission. Initial support is SDK 29+ with available Google Play services; older Android 26-28 alarm support is unchanged. Actual provider registration and later valid events, not just installed services, determine availability. If registration fails or data is missing, Kokok says so rather than inventing sleep. No microphone, camera, fine-location or background-location permission is added. Sleep estimates never change alarm times.
+Sleep monitoring is off by default. Enable it on the phone and grant Android's Physical activity permission. Initial support is SDK 29+ with available Google Play services; older Android 26-28 alarm support is unchanged. Actual provider registration and later valid events, not just installed services, determine availability. If registration fails or data is missing, Kokok says so rather than inventing sleep. The sleep provider itself adds no microphone, camera, fine-location or background-location permission (the separate night noise option below adds a microphone permission). Sleep estimates never change alarm times.
 
 The provider estimates sleep from phone signals. It cannot prove sleep, REM, stages, attention or medical health. A still phone in darkness is not proof its owner sleeps. Daily segments may arrive only after high-confidence awakening; classification intervals are not guaranteed. Power-saving, missing sensors and unavailable Play services can leave gaps. Existing alarms and dismissal work independently.
 
@@ -144,6 +145,18 @@ Sources:
 - https://developers.google.com/android/guides/play-data-disclosure (covers only the named core SDKs, not a full Sleep SDK privacy guarantee)
 
 Tests use synthetic timestamps and labels only. Host/render or emulator results are not real overnight sleep accuracy or physical-device support evidence.
+
+## Optional night noise levels (0.4.0)
+
+Off by default and separate from sleep estimates. Nothing listens until you tap **start night listening**, accept the explanation, and grant Android's Microphone permission.
+
+- **Levels, not recordings.** The microphone is read in half-second buffers held in memory only, turned into one loudness number, and the buffer is zeroed. Audio is never written to disk, never sent anywhere and never handed to another app. No `MediaRecorder`, no files, no network call.
+- **What is kept.** One average and one peak per minute (dBFS, relative to this phone's microphone, not calibrated room noise), for at most 14 nights, in a credential-protected private file apart from the alarm, feed and sleep stores. Backup is disabled. Nothing is uploaded; Copy private summary puts the summary on the clipboard only when you tap it. Clear removes the levels.
+- **Only during a session.** It runs as a foreground service with a visible notification and Android's microphone indicator. It stops when you tap stop (in the app or the notification), when any alarm fires, after 10 hours, or when Android ends it. It is not restarted after a reboot or crash.
+- **Never changes alarms.** It does not call the alarm scheduler or read the feed. Alarm rings and backups stay independent of it. An alarm closes the microphone after the ring has started.
+- **What it cannot do.** It does not detect words, snoring, sleep or sleep stages. Loud minutes are only minutes at least 10 dB above that night's median minute. Another app holding the microphone can make minutes look silent. It costs some battery.
+
+Tests use synthetic levels only; they are not evidence about real nights on a physical phone.
 
 ---
 

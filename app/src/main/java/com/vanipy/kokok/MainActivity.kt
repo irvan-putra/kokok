@@ -96,6 +96,11 @@ class MainActivity : Activity() {
     }
     override fun onRequestPermissionsResult(code: Int, permissions: Array<out String>, results: IntArray) {
         super.onRequestPermissionsResult(code, permissions, results)
+        if (code == noisePermissionRequest) {
+            if (NightNoiseService.permission(this)) Toast.makeText(this, "Microphone permission granted. Tap start night listening again.", Toast.LENGTH_LONG).show()
+            else NightNoiseStore.setStatus(this, "Off. Microphone permission declined. Nothing was recorded.")
+            render()
+        }
         if (code == sleepPermissionRequest) {
             if (SleepMonitoring.permission(this)) enableSleep()
             else { SleepStore.status(this, "Off. Physical activity permission declined; alarms unchanged."); render() }
@@ -103,7 +108,7 @@ class MainActivity : Activity() {
     }
     private fun renderSleep() {
         root.addView(text("estimated sleep (optional)", 20f, Color.BLACK, bold = true, topPad = 32))
-        root.addView(text("Google Play services uses phone light and movement to estimate sleep. Stillness in the dark is not proof of sleep. No REM, stages or medical measurement. No mic, camera, location permission or alarm-time changes. This adds a Google provider dependency, not a blanket promise about its data practices.", 14f, Color.DKGRAY))
+        root.addView(text("Google Play services uses phone light and movement to estimate sleep. Stillness in the dark is not proof of sleep. No REM, stages or medical measurement. No camera or location permission, and no alarm-time changes. The microphone is used only by the separate night noise option below. This adds a Google provider dependency, not a blanket promise about its data practices.", 14f, Color.DKGRAY))
         if (!SleepStore.unlocked(this)) {
             root.addView(text("Unlock phone to view or change sleep estimates.", 16f, Color.DKGRAY))
             return
@@ -133,6 +138,53 @@ class MainActivity : Activity() {
             AlertDialog.Builder(this).setTitle("Clear sleep estimates?")
                 .setMessage("Deletes only sleep records from kokok, not alarms or provider history. Stop estimates first if you do not want future updates.")
                 .setNegativeButton("Cancel", null).setPositiveButton("Clear records") { _, _ -> SleepStore.clear(this); render() }.show()
+        })
+    }
+
+    private val noisePermissionRequest = 43
+    private fun noiseRefresh() { runOnUiThread { if (!isFinishing && !isDestroyed) render() } }
+    private fun startNightNoise() {
+        try {
+            startForegroundService(Intent(this, NightNoiseService::class.java))
+        } catch (e: Exception) {
+            NightNoiseStore.setStatus(this, "Could not start listening. Open kokok and try again. Nothing was recorded.")
+        }
+        noiseRefresh()
+        root.postDelayed({ noiseRefresh() }, 1500)
+    }
+    private fun renderNightNoise() {
+        root.addView(text("night noise levels (optional)", 20f, Color.BLACK, bold = true, topPad = 32))
+        root.addView(text("Off until you start it. While on, the microphone is read only to compute one loudness number per minute (an average and a peak) on this phone. No audio is recorded or saved, nothing is uploaded, and no words or snoring are detected. It runs only from the moment you tap start, shows a notification, stops when you stop it, when any alarm rings, or after 10 hours. It uses some battery. Alarm times never change.", 14f, Color.DKGRAY))
+        if (!NightNoiseStore.unlocked(this)) {
+            root.addView(text("Unlock phone to view or change night noise levels.", 16f, Color.DKGRAY))
+            return
+        }
+        if (!NightNoiseService.active) NightNoiseStore.closeStale(this)
+        root.addView(text(NightNoiseStore.summary(this), 14f, Color.DKGRAY).apply { setTextIsSelectable(true); tag = "noise-summary" })
+        if (NightNoiseService.active) {
+            root.addView(button("stop night listening") {
+                startService(Intent(this, NightNoiseService::class.java).setAction(NightNoiseService.ACTION_STOP))
+                root.postDelayed({ noiseRefresh() }, 1500)
+            })
+        } else {
+            root.addView(button("start night listening") {
+                AlertDialog.Builder(this).setTitle("Start night listening?")
+                    .setMessage("Android asks for Microphone permission. Kokok then reads the microphone only to compute loudness levels on this phone, one average and one peak per minute. No audio is recorded or saved and nothing is uploaded. A notification stays visible while it runs, and Android shows its microphone indicator. It stops when you stop it, when any alarm rings, or after 10 hours. Backup alarms and alarm times are not affected. Stored levels stay private on this phone until you clear them.")
+                    .setNegativeButton("Cancel", null).setPositiveButton("Start") { _, _ ->
+                        if (!NightNoiseService.permission(this)) requestPermissions(arrayOf(android.Manifest.permission.RECORD_AUDIO), noisePermissionRequest)
+                        else startNightNoise()
+                    }.show()
+            })
+        }
+        root.addView(button("copy private night noise summary") {
+            val clipboard = getSystemService(android.content.ClipboardManager::class.java)
+            clipboard.setPrimaryClip(android.content.ClipData.newPlainText("kokok night noise levels", NightNoiseStore.summary(this)))
+            Toast.makeText(this, "Night noise summary copied. Share only where you choose.", Toast.LENGTH_LONG).show()
+        })
+        root.addView(button("clear stored night noise levels") {
+            AlertDialog.Builder(this).setTitle("Clear night noise levels?")
+                .setMessage("Deletes only the stored loudness numbers from kokok. Stop listening first if it is running.")
+                .setNegativeButton("Cancel", null).setPositiveButton("Clear levels") { _, _ -> NightNoiseStore.clear(this); render() }.show()
         })
     }
 
@@ -336,6 +388,7 @@ class MainActivity : Activity() {
         })
 
         renderSleep()
+        renderNightNoise()
 
         root.addView(text("pairing", 20f, Color.BLACK, bold = true, topPad = 32))
         root.addView(text(if (feedUrl.isEmpty()) "not paired" else "publisher configured; check last sync and alarm list above", 16f, Color.DKGRAY))

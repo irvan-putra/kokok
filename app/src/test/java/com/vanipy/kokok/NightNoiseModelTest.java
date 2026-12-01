@@ -1,0 +1,59 @@
+package com.vanipy.kokok;
+
+import static org.junit.Assert.*;
+
+import java.util.ArrayList;
+import java.util.List;
+import org.junit.Test;
+
+public class NightNoiseModelTest {
+    @Test public void silenceIsFloorAndFullScaleIsZero() {
+        assertEquals(NightNoiseModel.FLOOR_DB, NightNoiseModel.dbfs(new short[100], 100), 0.0001);
+        short[] loud = new short[100];
+        for (int i = 0; i < loud.length; i++) loud[i] = (i % 2 == 0) ? Short.MAX_VALUE : Short.MIN_VALUE;
+        assertEquals(0.0, NightNoiseModel.dbfs(loud, 100), 0.01);
+        assertEquals(NightNoiseModel.FLOOR_DB, NightNoiseModel.dbfs(loud, 0), 0.0001);
+    }
+
+    @Test public void halfAmplitudeIsAboutMinusSix() {
+        short[] half = new short[64];
+        for (int i = 0; i < half.length; i++) half[i] = (i % 2 == 0) ? (short) 16384 : (short) -16384;
+        assertEquals(-6.02, NightNoiseModel.dbfs(half, 64), 0.05);
+    }
+
+    @Test public void aggregatorEmitsOneMinuteAtATime() {
+        NightNoiseModel.Aggregator a = new NightNoiseModel.Aggregator();
+        long t = 60000L * 1000;
+        assertNull(a.add(t, -40));
+        assertNull(a.add(t + 30000, -20));
+        NightNoiseModel.Minute m = a.add(t + 60000, -50);
+        assertNotNull(m);
+        assertEquals(1000, m.minute);
+        assertEquals(-20.0, m.maxDb, 0.0001);
+        // energy mean of -40 and -20 dB is about -23 dB, closer to the louder one
+        assertEquals(-23.0, m.avgDb, 0.1);
+        NightNoiseModel.Minute last = a.flush();
+        assertEquals(1001, last.minute);
+        assertNull(a.flush());
+    }
+
+    @Test public void louderPeriodsCountRunsAgainstMedianBaseline() {
+        List<NightNoiseModel.Minute> l = new ArrayList<>();
+        for (int i = 0; i < 20; i++) l.add(new NightNoiseModel.Minute(i, -60, -55));
+        l.set(5, new NightNoiseModel.Minute(5, -40, -30));
+        l.set(6, new NightNoiseModel.Minute(6, -45, -35));
+        l.set(12, new NightNoiseModel.Minute(12, -42, -20));
+        NightNoiseModel.Stats s = NightNoiseModel.summarize(l);
+        assertEquals(20, s.minutes);
+        assertEquals(-60.0, s.medianDb, 0.0001);
+        assertEquals(2, s.louderPeriods);
+        assertEquals(3, s.louderMinutes);
+        assertEquals(-20.0, s.loudestDb, 0.0001);
+    }
+
+    @Test public void emptyNightHasNoPeriods() {
+        NightNoiseModel.Stats s = NightNoiseModel.summarize(new ArrayList<NightNoiseModel.Minute>());
+        assertEquals(0, s.minutes);
+        assertEquals(0, s.louderPeriods);
+    }
+}
