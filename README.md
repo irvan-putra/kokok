@@ -164,7 +164,7 @@ A separate box in the start dialog, unticked every time. If ticked, a small gene
 - **Failure is visible.** If the model cannot load or fails mid-night, listening continues with levels only and the status says so.
 - The license of the YAMNet source repository is Apache-2.0; the converted TFLite file's own license was not independently verified.
 
-Tests use synthetic levels and a stub-free window/aggregation logic only; neither the model on a real phone nor a real night has been tested.
+Tests cover the windowing, aggregation and storage logic with synthetic data and check the bundled model file's checksum. The model itself running on a phone, and a real night, have not been tested.
 
 ---
 
