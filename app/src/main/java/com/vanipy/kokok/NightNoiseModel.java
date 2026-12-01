@@ -97,4 +97,92 @@ public final class NightNoiseModel {
         }
         return new Stats(n, median, periods, louder, loudest);
     }
+
+    // ---- optional experimental snoring estimate (YAMNet class 38) ----
+    public static final int SNORE_CLASS = 38;
+    public static final int WINDOW = 15600;      // 0.975 s at 16 kHz, YAMNet input
+    public static final int HOP = 7800;          // classify about every 0.5 s
+    public static final double SNORE_SCORE = 0.3; // window counts as snoring-like at or above this
+    public static final double SNORE_MINUTE_FRACTION = 0.25; // minute is snoring-like if this share of windows is
+
+    /** Sliding 0.975 s window over the incoming buffers. Holds audio only in memory
+     *  and zeroes it on wipe(). */
+    public static final class SnoreWindower {
+        private final float[] ring = new float[WINDOW];
+        private int pos = 0;
+        private long total = 0;
+        private int sinceLast = 0;
+
+        public void push(short[] buf, int n) {
+            for (int i = 0; i < n; i++) {
+                ring[pos] = buf[i] / 32768f;
+                pos = (pos + 1) % WINDOW;
+            }
+            total += n;
+            sinceLast += n;
+        }
+
+        /** Copies the newest window (oldest first) into out and returns true when a new window is due. */
+        public boolean next(float[] out) {
+            if (total < WINDOW || sinceLast < HOP) return false;
+            for (int i = 0; i < WINDOW; i++) out[i] = ring[(pos + i) % WINDOW];
+            sinceLast -= HOP;
+            return true;
+        }
+
+        public void wipe() { Arrays.fill(ring, 0f); pos = 0; total = 0; sinceLast = 0; }
+    }
+
+    public static final class SnoreMinute {
+        public final long minute;
+        public final double fraction; // share of windows at or above SNORE_SCORE
+        public final double peak;
+        public SnoreMinute(long minute, double fraction, double peak) { this.minute = minute; this.fraction = fraction; this.peak = peak; }
+        public boolean snoringLike() { return fraction >= SNORE_MINUTE_FRACTION; }
+    }
+
+    public static final class SnoreAggregator {
+        private long minute = Long.MIN_VALUE;
+        private int count, hits;
+        private double peak;
+
+        public SnoreMinute add(long timeMillis, double score) {
+            long m = Math.floorDiv(timeMillis, 60000L);
+            SnoreMinute done = null;
+            if (minute != Long.MIN_VALUE && m != minute) done = flush();
+            minute = m;
+            count++;
+            if (score >= SNORE_SCORE) hits++;
+            if (score > peak) peak = score;
+            return done;
+        }
+
+        public SnoreMinute flush() {
+            if (count == 0) return null;
+            SnoreMinute out = new SnoreMinute(minute, hits / (double) count, peak);
+            minute = Long.MIN_VALUE; count = 0; hits = 0; peak = 0;
+            return out;
+        }
+    }
+
+    public static final class SnoreStats {
+        public final int minutes, snoringMinutes, periods;
+        SnoreStats(int minutes, int snoringMinutes, int periods) { this.minutes = minutes; this.snoringMinutes = snoringMinutes; this.periods = periods; }
+    }
+
+    public static SnoreStats summarizeSnore(List<SnoreMinute> list) {
+        List<SnoreMinute> ordered = new ArrayList<>(list);
+        ordered.sort((a, b) -> Long.compare(a.minute, b.minute));
+        int snoring = 0, periods = 0;
+        long prev = Long.MIN_VALUE;
+        boolean inRun = false;
+        for (SnoreMinute m : ordered) {
+            if (m.snoringLike()) {
+                snoring++;
+                if (!inRun || m.minute != prev + 1) periods++;
+                inRun = true; prev = m.minute;
+            } else inRun = false;
+        }
+        return new SnoreStats(list.size(), snoring, periods);
+    }
 }

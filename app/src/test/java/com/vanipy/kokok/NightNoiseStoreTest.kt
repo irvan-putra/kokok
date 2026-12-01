@@ -83,4 +83,29 @@ class NightNoiseStoreTest {
         val svc = pi.services!!.first { it.name.endsWith("NightNoiseService") }
         assertFalse(svc.exported)
     }
+
+    @Test fun snoringEstimateIsStoredAsNumbersAndLabeledExperimental() {
+        NightNoiseStore.beginSession(c, 1_000_000L, snore = true)
+        NightNoiseStore.appendMinute(c, 1_000_000L, NightNoiseModel.Minute(16, -55.0, -40.0))
+        NightNoiseStore.appendSnore(c, 1_000_000L, NightNoiseModel.SnoreMinute(16, 0.5, 0.9))
+        NightNoiseStore.appendSnore(c, 1_000_000L, NightNoiseModel.SnoreMinute(17, 0.0, 0.1))
+        NightNoiseStore.endSession(c, 1_000_000L, 2_000_000L, "done")
+        val s = NightNoiseStore.summary(c)
+        assertTrue(s.contains("Experimental snoring estimate: 1 snoring-like minute(s)"))
+        assertTrue(s.contains("never trained on your voice"))
+        assertTrue(NightNoiseStore.file(c).readText().contains("snoreMinutes"))
+    }
+
+    @Test fun levelsOnlyNightHasNoSnoringLine() {
+        NightNoiseStore.beginSession(c, 1_000_000L)
+        NightNoiseStore.appendMinute(c, 1_000_000L, NightNoiseModel.Minute(16, -55.0, -40.0))
+        NightNoiseStore.endSession(c, 1_000_000L, 2_000_000L, "done")
+        assertFalse(NightNoiseStore.summary(c).contains("Experimental snoring estimate:"))
+    }
+
+    @Test fun bundledModelIsTheDocumentedOne() {
+        val bytes = c.assets.open("yamnet.tflite").use { it.readBytes() }
+        val sha = java.security.MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
+        assertEquals("10c95ea3eb9a7bb4cb8bddf6feb023250381008177ac162ce169694d05c317de", sha)
+    }
 }

@@ -56,4 +56,52 @@ public class NightNoiseModelTest {
         assertEquals(0, s.minutes);
         assertEquals(0, s.louderPeriods);
     }
+
+    @Test public void windowerNeedsAFullWindowThenEveryHop() {
+        NightNoiseModel.SnoreWindower w = new NightNoiseModel.SnoreWindower();
+        float[] out = new float[NightNoiseModel.WINDOW];
+        short[] chunk = new short[8000];
+        java.util.Arrays.fill(chunk, (short) 16384);
+        w.push(chunk, 8000);
+        assertFalse(w.next(out));                 // 8000 < 15600
+        w.push(chunk, 8000);
+        assertTrue(w.next(out));                  // 16000 samples, first window
+        assertEquals(0.5f, out[0], 0.0001f);
+        assertEquals(0.5f, out[NightNoiseModel.WINDOW - 1], 0.0001f);
+        assertFalse(w.next(out));                 // 200 left over, hop not reached
+        w.push(chunk, 8000);
+        assertTrue(w.next(out));
+        w.wipe();
+        assertFalse(w.next(out));
+    }
+
+    @Test public void windowKeepsOldestFirstOrder() {
+        NightNoiseModel.SnoreWindower w = new NightNoiseModel.SnoreWindower();
+        short[] a = new short[NightNoiseModel.WINDOW];
+        for (int i = 0; i < a.length; i++) a[i] = (short) (i % 100);
+        w.push(a, a.length);
+        float[] out = new float[NightNoiseModel.WINDOW];
+        assertTrue(w.next(out));
+        for (int i = 0; i < 300; i++) assertEquals((i % 100) / 32768f, out[i], 1e-9f);
+    }
+
+    @Test public void snoreMinutesUseShareOfWindowsAndCountStretches() {
+        NightNoiseModel.SnoreAggregator a = new NightNoiseModel.SnoreAggregator();
+        long t = 60000L * 500;
+        for (int i = 0; i < 10; i++) a.add(t + i * 1000, i < 4 ? 0.9 : 0.01); // 40% hit
+        NightNoiseModel.SnoreMinute m = a.add(t + 60000, 0.0);
+        assertEquals(500, m.minute);
+        assertEquals(0.4, m.fraction, 1e-9);
+        assertEquals(0.9, m.peak, 1e-9);
+        assertTrue(m.snoringLike());
+        java.util.List<NightNoiseModel.SnoreMinute> l = new ArrayList<>();
+        l.add(new NightNoiseModel.SnoreMinute(1, 0.5, 0.8));
+        l.add(new NightNoiseModel.SnoreMinute(2, 0.3, 0.6));
+        l.add(new NightNoiseModel.SnoreMinute(3, 0.05, 0.9));
+        l.add(new NightNoiseModel.SnoreMinute(7, 0.9, 0.9));
+        NightNoiseModel.SnoreStats s = NightNoiseModel.summarizeSnore(l);
+        assertEquals(4, s.minutes);
+        assertEquals(3, s.snoringMinutes);
+        assertEquals(2, s.periods);
+    }
 }

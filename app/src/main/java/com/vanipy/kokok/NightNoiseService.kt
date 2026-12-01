@@ -20,7 +20,8 @@ import android.os.PowerManager
 /** Optional night listening. The user starts it by hand in the app, it shows a
  *  persistent notification, and it turns the microphone into one number per half
  *  second. Audio lives in one short in-memory buffer that is zeroed after each read:
- *  it is never written to disk, never sent anywhere and never passed on. It stops
+ *  it is never written to disk, never sent anywhere and never passed on. With the
+ *  experimental snoring option it is also scored on-phone by a bundled sound model. It stops
  *  on the user's stop, when any alarm fires, after 10 hours, or when Android ends it.
  *  It never touches alarm scheduling. */
 class NightNoiseService : Service() {
@@ -47,9 +48,15 @@ class NightNoiseService : Service() {
         active = true
         running = true
         val start = System.currentTimeMillis()
-        NightNoiseStore.beginSession(this, start)
-        NightNoiseStore.setStatus(this, "Listening for sound levels. Nothing is recorded or uploaded.")
-        thread = Thread({ loop(record, start) }, "kokok-night-noise").also { it.start() }
+        val wantSnore = intent?.getBooleanExtra(EXTRA_SNORE, false) == true
+        val classifier = if (wantSnore) classifierFactory(this) else null
+        NightNoiseStore.beginSession(this, start, snore = classifier != null)
+        NightNoiseStore.setStatus(this, when {
+            classifier != null -> "Listening for sound levels and an experimental snoring estimate. Nothing is recorded or uploaded."
+            wantSnore -> "Listening for sound levels only: the snoring model could not load. Nothing is recorded or uploaded."
+            else -> "Listening for sound levels. Nothing is recorded or uploaded."
+        })
+        thread = Thread({ loop(record, start, classifier) }, "kokok-night-noise").also { it.start() }
         return START_NOT_STICKY
     }
 
@@ -81,29 +88,52 @@ class NightNoiseService : Service() {
         return r
     }
 
-    private fun loop(record: AudioRecord, start: Long) {
+    private fun loop(record: AudioRecord, start: Long, classifier: SnoreClassifier?) {
         val buf = ShortArray(RATE / 2)
         val agg = NightNoiseModel.Aggregator()
+        val windower = NightNoiseModel.SnoreWindower()
+        val snoreAgg = NightNoiseModel.SnoreAggregator()
+        val window = FloatArray(NightNoiseModel.WINDOW)
+        var clf = classifier
         try {
             while (running && System.currentTimeMillis() - start < MAX_MS) {
                 val n = record.read(buf, 0, buf.size)
                 if (n < 0) { reason = "Stopped: the microphone stopped delivering audio."; break }
                 if (n == 0) { Thread.sleep(50); continue }
                 val db = NightNoiseModel.dbfs(buf, n)
-                java.util.Arrays.fill(buf, 0)
                 val done = agg.add(System.currentTimeMillis(), db)
                 if (done != null) NightNoiseStore.appendMinute(this, start, done)
+                val c = clf
+                if (c != null) {
+                    windower.push(buf, n)
+                    try {
+                        while (windower.next(window)) {
+                            val sd = snoreAgg.add(System.currentTimeMillis(), c.score(window).toDouble())
+                            if (sd != null) NightNoiseStore.appendSnore(this, start, sd)
+                        }
+                    } catch (e: Throwable) {
+                        // the snoring model failing must not end the level session
+                        clf = null
+                        NightNoiseStore.setStatus(this, "Listening for sound levels only: the snoring model failed mid-night. Nothing is recorded or uploaded.")
+                    }
+                }
+                java.util.Arrays.fill(buf, 0)
             }
             if (running && System.currentTimeMillis() - start >= MAX_MS) reason = "Stopped after the 10 hour limit."
         } catch (e: Exception) {
             reason = "Stopped: listening failed. Levels up to then are kept."
         } finally {
             java.util.Arrays.fill(buf, 0)
+            windower.wipe()
+            java.util.Arrays.fill(window, 0f)
+            try { classifier?.close() } catch (e: Throwable) {}
             try { record.stop() } catch (e: Exception) {}
             record.release()
             try {
                 val last = agg.flush()
                 if (last != null) NightNoiseStore.appendMinute(this, start, last)
+                val lastSnore = snoreAgg.flush()
+                if (lastSnore != null) NightNoiseStore.appendSnore(this, start, lastSnore)
                 NightNoiseStore.endSession(this, start, System.currentTimeMillis(), reason + " Microphone released.")
             } catch (e: Exception) {}
             active = false
@@ -125,6 +155,9 @@ class NightNoiseService : Service() {
 
     companion object {
         const val CHANNEL = "night-noise"
+        const val EXTRA_SNORE = "snore"
+        /** Replaceable in tests; returns null when the snoring model cannot load. */
+        @Volatile var classifierFactory: (Context) -> SnoreClassifier? = { YamnetSnoreClassifier.open(it) }
         const val ACTION_STOP = "com.vanipy.kokok.NIGHT_NOISE_STOP"
         private const val NOTIF_ID = 705
         private const val RATE = 16000
