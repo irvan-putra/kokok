@@ -41,12 +41,13 @@ object NightNoiseStore {
         save(c, load(c).put("status", message))
     }
 
-    @Synchronized fun beginSession(c: Context, start: Long) {
+    @Synchronized fun beginSession(c: Context, start: Long, snore: Boolean = false) {
         if (!unlocked(c)) return
         val d = load(c)
         val old = d.optJSONArray("nights") ?: JSONArray()
         val list = (0 until old.length()).map { old.getJSONObject(it) }.toMutableList()
-        list.add(0, JSONObject().put("start", start).put("end", 0L).put("minutes", JSONArray()))
+        list.add(0, JSONObject().put("start", start).put("end", 0L).put("minutes", JSONArray())
+            .put("snore", snore).put("snoreMinutes", JSONArray()))
         d.put("nights", JSONArray(list.take(MAX_NIGHTS)))
         save(c, d)
     }
@@ -60,6 +61,20 @@ object NightNoiseStore {
             if (n.optLong("start") == start) {
                 n.getJSONArray("minutes").put(JSONArray().put(m.minute)
                     .put(Math.round(m.avgDb * 10) / 10.0).put(Math.round(m.maxDb * 10) / 10.0))
+                save(c, d); return
+            }
+        }
+    }
+
+    @Synchronized fun appendSnore(c: Context, start: Long, m: NightNoiseModel.SnoreMinute) {
+        if (!unlocked(c)) return
+        val d = load(c)
+        val nights = d.optJSONArray("nights") ?: return
+        for (i in 0 until nights.length()) {
+            val n = nights.getJSONObject(i)
+            if (n.optLong("start") == start) {
+                val a = n.optJSONArray("snoreMinutes") ?: JSONArray().also { n.put("snoreMinutes", it) }
+                a.put(JSONArray().put(m.minute).put(Math.round(m.fraction * 100) / 100.0).put(Math.round(m.peak * 100) / 100.0))
                 save(c, d); return
             }
         }
@@ -104,11 +119,17 @@ object NightNoiseStore {
             .map { NightNoiseModel.Minute(it.getLong(0), it.getDouble(1), it.getDouble(2)) }
     }
 
+    private fun snoreMinutes(n: JSONObject): List<NightNoiseModel.SnoreMinute> {
+        val a = n.optJSONArray("snoreMinutes") ?: return emptyList()
+        return (0 until a.length()).map { a.getJSONArray(it) }
+            .map { NightNoiseModel.SnoreMinute(it.getLong(0), it.getDouble(1), it.getDouble(2)) }
+    }
+
     @Synchronized fun summary(c: Context): String {
         if (!unlocked(c)) return "Unlock phone to view night noise records."
         val d = load(c)
         val df = SimpleDateFormat("EEE d MMM HH:mm", Locale.US)
-        val out = StringBuilder("kokok night noise levels. Sound levels only, no recordings, no words, no snoring or sleep detection.\n")
+        val out = StringBuilder("kokok night noise levels. Sound levels only, no recordings, no words. Any snoring figure is an experimental on-phone estimate from a general sound model, never trained on your voice. No sleep detection.\n")
         out.append(status(c)).append('\n')
         val nights = d.optJSONArray("nights")
         if (nights == null || nights.length() == 0) out.append("No night recorded.\n")
@@ -121,6 +142,11 @@ object NightNoiseStore {
             else out.append(s.minutes).append(" min, typical ").append(Math.round(s.medianDb)).append(" dBFS, ")
                 .append(s.louderPeriods).append(" louder period(s) (").append(s.louderMinutes).append(" min, at least ")
                 .append(NightNoiseModel.LOUD_MARGIN_DB.toInt()).append(" dB above typical), loudest ").append(Math.round(s.loudestDb)).append(" dBFS.\n")
+            if (n.optBoolean("snore", false)) {
+                val sn = NightNoiseModel.summarizeSnore(snoreMinutes(n))
+                out.append("   Experimental snoring estimate: ").append(sn.snoringMinutes).append(" snoring-like minute(s) in ")
+                    .append(sn.periods).append(" stretch(es) out of ").append(sn.minutes).append(" analyzed. May be wrong in both directions.\n")
+            }
         }
         out.append("dBFS is relative to this phone's microphone, not calibrated room noise. A silent minute can mean another app held the microphone. Alarm times are unchanged.")
         return out.toString()

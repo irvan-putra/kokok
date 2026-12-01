@@ -154,9 +154,17 @@ Off by default and separate from sleep estimates. Nothing listens until you tap 
 - **What is kept.** One average and one peak per minute (dBFS, relative to this phone's microphone, not calibrated room noise), for at most 14 nights, in a credential-protected private file apart from the alarm, feed and sleep stores. Backup is disabled. Nothing is uploaded; Copy private summary puts the summary on the clipboard only when you tap it. Clear removes the levels.
 - **Only during a session.** It runs as a foreground service with a visible notification and Android's microphone indicator. It stops when you tap stop (in the app or the notification), when any alarm fires, after 10 hours, or when Android ends it. It is not restarted after a reboot or crash.
 - **Never changes alarms.** It does not call the alarm scheduler or read the feed. Alarm rings and backups stay independent of it. An alarm closes the microphone after the ring has started.
-- **What it cannot do.** It does not detect words, snoring, sleep or sleep stages. Loud minutes are only minutes at least 10 dB above that night's median minute. Another app holding the microphone can make minutes look silent. It costs some battery.
+- **What it cannot do.** It does not detect words, sleep or sleep stages. Snoring is detected only if you tick the experimental box described below. Loud minutes are only minutes at least 10 dB above that night's median minute. Another app holding the microphone can make minutes look silent. It costs some battery.
 
-Tests use synthetic levels only; they are not evidence about real nights on a physical phone.
+### Experimental snoring estimate (0.5.0)
+
+A separate box in the start dialog, unticked every time. If ticked, a small general sound model bundled in the app, [YAMNet](https://github.com/tensorflow/models/tree/master/research/audioset/yamnet) (class "Snoring", about 4 MB, file and checksum in `app/src/main/assets/YAMNET-NOTICE.txt`), runs on the phone on the same in-memory buffers (a sliding 0.975 s window about every half second). Per minute, only the share of windows scored at or above 0.3 and the peak score are stored; a minute is "snoring-like" when at least a quarter of its windows are. No audio is saved or sent, and there is no network call. It adds the TensorFlow Lite runtime (extra app size) and no new Android permission.
+
+- **Never trained on your voice.** It can miss real snoring and can call other sounds snoring (breathing, drinking and can opening scored high in a local check). That check used 40 public ESC-50 snoring clips against 245 other clips: at the 0.3 window threshold 39 of 40 snoring clips and 4 of 245 other clips scored at or above it. Those are clean 5 s clips, not a phone on a nightstand and not your snoring, so it is a sanity check, not an accuracy figure.
+- **Failure is visible.** If the model cannot load or fails mid-night, listening continues with levels only and the status says so.
+- The license of the YAMNet source repository is Apache-2.0; the converted TFLite file's own license was not independently verified.
+
+Tests use synthetic levels and a stub-free window/aggregation logic only; neither the model on a real phone nor a real night has been tested.
 
 ---
 

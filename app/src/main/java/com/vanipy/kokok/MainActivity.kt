@@ -143,9 +143,10 @@ class MainActivity : Activity() {
 
     private val noisePermissionRequest = 43
     private fun noiseRefresh() { runOnUiThread { if (!isFinishing && !isDestroyed) render() } }
+    private var wantSnore = false
     private fun startNightNoise() {
         try {
-            startForegroundService(Intent(this, NightNoiseService::class.java))
+            startForegroundService(Intent(this, NightNoiseService::class.java).putExtra(NightNoiseService.EXTRA_SNORE, wantSnore))
         } catch (e: Exception) {
             NightNoiseStore.setStatus(this, "Could not start listening. Open kokok and try again. Nothing was recorded.")
         }
@@ -154,7 +155,7 @@ class MainActivity : Activity() {
     }
     private fun renderNightNoise() {
         root.addView(text("night noise levels (optional)", 20f, Color.BLACK, bold = true, topPad = 32))
-        root.addView(text("Off until you start it. While on, the microphone is read only to compute one loudness number per minute (an average and a peak) on this phone. No audio is recorded or saved, nothing is uploaded, and no words or snoring are detected. It runs only from the moment you tap start, shows a notification, stops when you stop it, when any alarm rings, or after 10 hours. It uses some battery. Alarm times never change.", 14f, Color.DKGRAY))
+        root.addView(text("Off until you start it. While on, the microphone is read only to compute one loudness number per minute (an average and a peak) on this phone. No audio is recorded or saved, nothing is uploaded, and nothing is detected unless you also tick the experimental snoring box when you start. It runs only from the moment you tap start, shows a notification, stops when you stop it, when any alarm rings, or after 10 hours. It uses some battery. Alarm times never change.", 14f, Color.DKGRAY))
         if (!NightNoiseStore.unlocked(this)) {
             root.addView(text("Unlock phone to view or change night noise levels.", 16f, Color.DKGRAY))
             return
@@ -168,9 +169,15 @@ class MainActivity : Activity() {
             })
         } else {
             root.addView(button("start night listening") {
+                val snoreBox = android.widget.CheckBox(this).apply {
+                    text = "Also estimate snoring (experimental)"
+                    setPadding(48, 24, 48, 0)
+                }
                 AlertDialog.Builder(this).setTitle("Start night listening?")
-                    .setMessage("Android asks for Microphone permission. Kokok then reads the microphone only to compute loudness levels on this phone, one average and one peak per minute. No audio is recorded or saved and nothing is uploaded. A notification stays visible while it runs, and Android shows its microphone indicator. It stops when you stop it, when any alarm rings, or after 10 hours. Backup alarms and alarm times are not affected. Stored levels stay private on this phone until you clear them.")
+                    .setMessage("Android asks for Microphone permission. Kokok then reads the microphone only to compute loudness levels on this phone, one average and one peak per minute. No audio is recorded or saved and nothing is uploaded. A notification stays visible while it runs, and Android shows its microphone indicator. It stops when you stop it, when any alarm rings, or after 10 hours. Backup alarms and alarm times are not affected. Stored levels stay private on this phone until you clear them.\n\nThe box below is off unless you tick it. If ticked, a small sound model bundled in the app (YAMNet) also scores each second of sound on this phone for snoring and keeps one likelihood number per minute. Still no audio saved or sent. It was never trained on your voice and can be wrong both ways: it can miss your snoring and it can call other sounds snoring.")
+                    .setView(snoreBox)
                     .setNegativeButton("Cancel", null).setPositiveButton("Start") { _, _ ->
+                        wantSnore = snoreBox.isChecked
                         if (!NightNoiseService.permission(this)) requestPermissions(arrayOf(android.Manifest.permission.RECORD_AUDIO), noisePermissionRequest)
                         else startNightNoise()
                     }.show()

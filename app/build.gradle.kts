@@ -11,8 +11,8 @@ android {
         applicationId = "com.vanipy.kokok"
         minSdk = 26
         targetSdk = 34
-        versionCode = 12
-        versionName = "0.4.0"
+        versionCode = 13
+        versionName = "0.5.0"
     }
 
     testOptions {
@@ -32,6 +32,7 @@ kotlin {
 dependencies {
     implementation("com.google.android.gms:play-services-location:21.3.0")
     implementation("com.google.crypto.tink:tink-android:1.13.0")
+    implementation("org.tensorflow:tensorflow-lite:2.16.1")
 
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.robolectric:robolectric:4.14.1")
