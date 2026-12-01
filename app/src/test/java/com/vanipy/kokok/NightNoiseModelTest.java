@@ -68,9 +68,10 @@ public class NightNoiseModelTest {
         assertTrue(w.next(out));                  // 16000 samples, first window
         assertEquals(0.5f, out[0], 0.0001f);
         assertEquals(0.5f, out[NightNoiseModel.WINDOW - 1], 0.0001f);
-        assertFalse(w.next(out));                 // 200 left over, hop not reached
+        assertTrue(w.next(out));                  // 16000 - 7800 = 8200 still covers one more hop
+        assertFalse(w.next(out));                 // 400 left, hop not reached
         w.push(chunk, 8000);
-        assertTrue(w.next(out));
+        assertTrue(w.next(out));                  // 8400
         w.wipe();
         assertFalse(w.next(out));
     }
