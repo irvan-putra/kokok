@@ -1,0 +1,140 @@
+package com.vanipy.kokok
+
+import android.Manifest
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.Service
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.content.pm.ServiceInfo
+import android.media.AudioFormat
+import android.media.AudioRecord
+import android.media.MediaRecorder
+import android.os.Build
+import android.os.IBinder
+import android.os.PowerManager
+
+/** Optional night listening. The user starts it by hand in the app, it shows a
+ *  persistent notification, and it turns the microphone into one number per half
+ *  second. Audio lives in one short in-memory buffer that is zeroed after each read:
+ *  it is never written to disk, never sent anywhere and never passed on. It stops
+ *  on the user's stop, when any alarm fires, after 10 hours, or when Android ends it.
+ *  It never touches alarm scheduling. */
+class NightNoiseService : Service() {
+    private var thread: Thread? = null
+    @Volatile private var running = false
+    @Volatile private var reason = "Stopped because an alarm rang."
+    private var wakeLock: PowerManager.WakeLock? = null
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == ACTION_STOP) { reason = "Stopped by you."; stopSelf(); return START_NOT_STICKY }
+        if (thread != null) return START_NOT_STICKY
+        startInForeground()
+        if (!permission(this) || !NightNoiseStore.unlocked(this)) {
+            NightNoiseStore.setStatus(this, "Not started: microphone permission or phone unlock missing. Nothing was recorded.")
+            stopSelf(); return START_NOT_STICKY
+        }
+        val record = try { openRecorder() } catch (e: Exception) { null }
+        if (record == null) {
+            NightNoiseStore.setStatus(this, "Not started: the microphone is unavailable right now. Nothing was recorded.")
+            stopSelf(); return START_NOT_STICKY
+        }
+        val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
+        wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "kokok:night-noise").apply { acquire(MAX_MS + 10 * 60_000L) }
+        active = true
+        running = true
+        val start = System.currentTimeMillis()
+        NightNoiseStore.beginSession(this, start)
+        NightNoiseStore.setStatus(this, "Listening for sound levels. Nothing is recorded or uploaded.")
+        thread = Thread({ loop(record, start) }, "kokok-night-noise").also { it.start() }
+        return START_NOT_STICKY
+    }
+
+    private fun startInForeground() {
+        val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        nm.createNotificationChannel(NotificationChannel(CHANNEL, "night listening", NotificationManager.IMPORTANCE_LOW))
+        val stop = PendingIntent.getService(this, 705,
+            Intent(this, NightNoiseService::class.java).setAction(ACTION_STOP),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        val notif = Notification.Builder(this, CHANNEL)
+            .setSmallIcon(android.R.drawable.ic_btn_speak_now)
+            .setContentTitle("kokok is measuring night sound levels")
+            .setContentText("Levels only. Nothing is recorded. Any alarm stops this.")
+            .setOngoing(true)
+            .addAction(0, "stop", stop)
+            .build()
+        if (Build.VERSION.SDK_INT >= 30) startForeground(NOTIF_ID, notif, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
+        else startForeground(NOTIF_ID, notif)
+    }
+
+    private fun openRecorder(): AudioRecord? {
+        val min = AudioRecord.getMinBufferSize(RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
+        if (min <= 0) return null
+        val r = AudioRecord(MediaRecorder.AudioSource.MIC, RATE, AudioFormat.CHANNEL_IN_MONO,
+            AudioFormat.ENCODING_PCM_16BIT, maxOf(min, RATE * 2))
+        if (r.state != AudioRecord.STATE_INITIALIZED) { r.release(); return null }
+        r.startRecording()
+        if (r.recordingState != AudioRecord.RECORDSTATE_RECORDING) { r.release(); return null }
+        return r
+    }
+
+    private fun loop(record: AudioRecord, start: Long) {
+        val buf = ShortArray(RATE / 2)
+        val agg = NightNoiseModel.Aggregator()
+        try {
+            while (running && System.currentTimeMillis() - start < MAX_MS) {
+                val n = record.read(buf, 0, buf.size)
+                if (n < 0) { reason = "Stopped: the microphone stopped delivering audio."; break }
+                if (n == 0) { Thread.sleep(50); continue }
+                val db = NightNoiseModel.dbfs(buf, n)
+                java.util.Arrays.fill(buf, 0)
+                val done = agg.add(System.currentTimeMillis(), db)
+                if (done != null) NightNoiseStore.appendMinute(this, start, done)
+            }
+            if (running && System.currentTimeMillis() - start >= MAX_MS) reason = "Stopped after the 10 hour limit."
+        } catch (e: Exception) {
+            reason = "Stopped: listening failed. Levels up to then are kept."
+        } finally {
+            java.util.Arrays.fill(buf, 0)
+            try { record.stop() } catch (e: Exception) {}
+            record.release()
+            try {
+                val last = agg.flush()
+                if (last != null) NightNoiseStore.appendMinute(this, start, last)
+                NightNoiseStore.endSession(this, start, System.currentTimeMillis(), reason + " Microphone released.")
+            } catch (e: Exception) {}
+            active = false
+            if (running) { running = false; stopSelf() }
+        }
+    }
+
+    override fun onDestroy() {
+        running = false
+        thread?.let { try { it.join(3000) } catch (e: InterruptedException) {} }
+        thread = null
+        active = false
+        wakeLock?.let { if (it.isHeld) it.release() }
+        wakeLock = null
+        super.onDestroy()
+    }
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    companion object {
+        const val CHANNEL = "night-noise"
+        const val ACTION_STOP = "com.vanipy.kokok.NIGHT_NOISE_STOP"
+        private const val NOTIF_ID = 705
+        private const val RATE = 16000
+        const val MAX_MS = 10L * 60 * 60 * 1000
+        @Volatile var active = false
+
+        fun permission(c: Context) =
+            c.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+
+        /** Called when an alarm fires so the microphone is never open while an alarm rings. */
+        fun stop(c: Context) { try { c.stopService(Intent(c, NightNoiseService::class.java)) } catch (e: Exception) {} }
+    }
+}
