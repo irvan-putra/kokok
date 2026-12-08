@@ -7,13 +7,13 @@ permissions:
   contents: read
 jobs:
   source-gate:
-    uses: irvan-putra/patuh/.github/workflows/release-gate.yml@d26ecabfd7ac05cff05ffe7b324e06326b1a0d7d
+    uses: irvan-putra/patuh/.github/workflows/release-gate.yml@68e353e2e1ab8406a6c52fc579f9e38320756620
     with:
       app: kokok
       published: false
   verify-live-release:
     if: github.event_name == 'workflow_dispatch'
-    uses: irvan-putra/patuh/.github/workflows/release-gate.yml@d26ecabfd7ac05cff05ffe7b324e06326b1a0d7d
+    uses: irvan-putra/patuh/.github/workflows/release-gate.yml@68e353e2e1ab8406a6c52fc579f9e38320756620
     with:
       app: kokok
       published: true
