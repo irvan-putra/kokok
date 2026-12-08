@@ -166,6 +166,12 @@ A separate box in the start dialog, unticked every time. If ticked, a small gene
 
 Tests cover the windowing, aggregation and storage logic with synthetic data and check the bundled model file's checksum. The model itself running on a phone, and a real night, have not been tested.
 
+## Roadmap
+
+Ideas, not built yet.
+
+- **Night-listening pill (idea).** Night listening already runs as a foreground service with a visible notification. On Android 16, promote that notification to a Live Update: a status-bar chip showing that listening is on, with a Stop action, so the session is visible and stoppable without opening the app. Everything else stays as it is: microphone indicator, in-memory buffers only, no recordings. It exists only during a real listening session; below Android 16 the notification is unchanged. Background: [Continue Reading pill](https://vanipy.com/kaji/continue-reading-pill/). Nothing built.
+
 ---
 
 Built with AI assistance (Instinct and others). Not everything has been reviewed by Irvan.
