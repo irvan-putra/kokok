@@ -171,6 +171,7 @@ Tests cover the windowing, aggregation and storage logic with synthetic data and
 Ideas, not built yet.
 
 - **Night-listening pill (idea).** Night listening already runs as a foreground service with a visible notification. On Android 16, promote that notification to a Live Update: a status-bar chip showing that listening is on, with a Stop action, so the session is visible and stoppable without opening the app. Everything else stays as it is: microphone indicator, in-memory buffers only, no recordings. It exists only during a real listening session; below Android 16 the notification is unchanged. Background: [Continue Reading pill](https://vanipy.com/kaji/continue-reading-pill/). Nothing built.
+- **Redo the sleep experiment (idea).** Rethink on-device sleep monitoring from the phone's own signals, including the wake-timing idea (an alarm that aims for a good moment inside an agreed wake window) that was discussed but never agreed or built. Open questions carried over from that discussion: whether input stays phone-only or includes a wearable, and what wake window to use. The shipped optional experiments stay as they are: estimated sleep (0.2.0), night noise levels (0.4.0) and the snoring estimate (0.5.0). Existing alarms are untouched. Nothing built.
 
 ---
 
