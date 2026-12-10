@@ -1,2 +1,7 @@
 __pycache__/
 *.pyc
+
+# Gradle build output and caches (regenerate on every build)
+.gradle/
+build/
+app/build/
