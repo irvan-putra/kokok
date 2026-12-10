@@ -12,6 +12,10 @@ in the [kaji gallery](https://vanipy.com/kaji/apk/).
 2. The app fetches it over HTTPS (redirects are not followed), verifies the signature,
    decrypts it with a key that never leaves the phone, and applies the result with
    `AlarmManager.setAlarmClock` — exact, survives Doze, and shows over the lockscreen.
+   The fetch is conditional: it sends back the ETag (or date) the host gave for the
+   feed it last applied, and a 304 means "nothing changed", so no bytes are
+   downloaded and nothing is re-applied (his review choice 2026-12-11). A host that
+   sends no validator simply never answers 304.
 3. Once applied, every alarm rings with no network at all.
 
 **Publishing a feed is not proof an alarm is set.** The phone must fetch and apply it.
@@ -93,7 +97,8 @@ optional and off by default.
 
 ## Honest limits
 
-- Sync is periodic (JobScheduler, ~30 min, OS may delay) plus manual "sync now".
+- Sync is periodic (JobScheduler, ~30 min, OS may delay) plus manual "sync now". An
+  unchanged feed answers 304 and costs no download; the status line says so.
   An alarm published seconds before its time may arrive late; the late-grace rule
   above decides what happens then.
 - The feed URL is a secret-ish bearer URL but not baked into this repo; it is entered

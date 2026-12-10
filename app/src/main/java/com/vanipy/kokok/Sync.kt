@@ -7,6 +7,8 @@ import android.content.Context
 import com.vanipy.kokok.FeedStore.lastAppliedRev
 import com.vanipy.kokok.FeedStore.lastSyncAt
 import com.vanipy.kokok.FeedStore.lastSyncStatus
+import com.vanipy.kokok.FeedStore.feedEtag
+import com.vanipy.kokok.FeedStore.feedLastModified
 import com.vanipy.kokok.FeedStore.feedUrl
 import com.vanipy.kokok.FeedStore.verifyKeyset
 import java.net.HttpURLConnection
@@ -36,6 +38,19 @@ object Sync {
     /** Result counts for user-visible status. */
     data class Outcome(val rev: Int, val scheduled: Int, val canceled: Int, val rangNow: Int)
 
+    /**
+     * The validator to send, if any: the ETag when the host gave one, the date
+     * only without it, and nothing when no feed has been applied yet. A host
+     * that supports neither simply never answers 304, which costs a download,
+     * never correctness.
+     */
+    fun conditionalHeader(etag: String, lastModified: String, haveAppliedFeed: Boolean): Pair<String, String>? {
+        if (!haveAppliedFeed) return null
+        if (etag.isNotEmpty()) return "If-None-Match" to etag
+        if (lastModified.isNotEmpty()) return "If-Modified-Since" to lastModified
+        return null
+    }
+
     @Synchronized
     fun fetchAndApply(context: Context): Outcome {
         val url = context.feedUrl
@@ -46,8 +61,21 @@ object Sync {
         conn.instanceFollowRedirects = false
         conn.connectTimeout = 15_000
         conn.readTimeout = 15_000
+        conditionalHeader(context.feedEtag, context.feedLastModified, context.lastAppliedRev > 0)
+            ?.let { (name, value) -> conn.setRequestProperty(name, value) }
         val code = conn.responseCode
+        if (code == HttpURLConnection.HTTP_NOT_MODIFIED) {
+            // Nothing changed on the host: the alarms on this phone came from
+            // this same feed, so no bytes are downloaded and nothing is
+            // re-applied (his review choice 2026-12-11: cache unchanged feeds).
+            val now = System.currentTimeMillis()
+            context.lastSyncAt = now
+            context.lastSyncStatus = "unchanged since the last sync: nothing downloaded (HTTP 304)"
+            return Outcome(context.lastAppliedRev.toInt(), 0, 0, 0)
+        }
         if (code != 200) throw java.io.IOException("feed fetch HTTP $code")
+        val etag = conn.getHeaderField("ETag") ?: ""
+        val lastModified = conn.getHeaderField("Last-Modified") ?: ""
         val envelope = conn.inputStream.readBytes().toString(Charsets.UTF_8)
 
         val feedJson = FeedCrypto.openEnvelope(envelope, context.verifyKeyset, Keys.handle(context))
@@ -71,6 +99,8 @@ object Sync {
         }
         FeedStore.saveAlarms(context, stored)
         val reminders = ReminderScheduler.applyFeed(context, feed.reminders)
+        context.feedEtag = etag
+        context.feedLastModified = lastModified
         context.lastAppliedRev = feed.rev.toLong()
         context.lastSyncAt = now
         val outcome = Outcome(feed.rev, plan.toSchedule.size, plan.toCancel.size, plan.toRingNow.size)

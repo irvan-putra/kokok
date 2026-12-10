@@ -81,4 +81,14 @@ object FeedStore {
     var Context.lastSyncStatus: String
         get() = prefs(this).getString("lastSyncStatus", "") ?: ""
         set(v) = prefs(this).edit().putString("lastSyncStatus", v).apply()
+
+    // Validators of the last feed that was applied, so the next sync can ask
+    // "still the same?" and skip the download when the host answers 304.
+    var Context.feedEtag: String
+        get() = prefs(this).getString("feedEtag", "") ?: ""
+        set(v) = prefs(this).edit().putString("feedEtag", v).apply()
+
+    var Context.feedLastModified: String
+        get() = prefs(this).getString("feedLastModified", "") ?: ""
+        set(v) = prefs(this).edit().putString("feedLastModified", v).apply()
 }
