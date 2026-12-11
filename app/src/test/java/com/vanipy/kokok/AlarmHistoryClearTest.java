@@ -5,11 +5,12 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
 import android.content.Context;
+import android.content.SharedPreferences;
 import android.os.UserManager;
 import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -54,84 +55,92 @@ public class AlarmHistoryClearTest {
     }
 
     @Test
-    public void archiveKeepsNewestAndDropsDuplicates() {
-        List<FeedStore.StoredAlarm> existing = new ArrayList<>();
-        existing.add(rec("old1", "dismissed", 1_000L));
-        existing.add(rec("old2", "dismissed", 2_000L));
+    public void guardKeepsOnlyIdsAndDropsTheOldestWhenCapped() {
+        Set<String> existing = new LinkedHashSet<>();
+        existing.add("a");
         List<FeedStore.StoredAlarm> cleared = new ArrayList<>();
-        cleared.add(rec("new1", "missed", 9_000L));
-        cleared.add(rec("old1", "dismissed", 1_000L)); // already archived
-
-        List<FeedStore.StoredAlarm> merged = AlarmHistory.mergeArchive(existing, cleared, 3);
-
-        assertEquals(3, merged.size());
-        assertEquals("new1", merged.get(0).getId());
-        assertEquals("old1", merged.get(1).getId());
-        assertEquals("old2", merged.get(2).getId());
-        assertEquals(2, AlarmHistory.mergeArchive(existing, cleared, 2).size());
-    }
-
-    @Test
-    public void tombstonesKeepNewestWhenCapped() {
-        Map<String, Long> existing = new HashMap<>();
-        existing.put("a", 1_000L);
-        List<FeedStore.StoredAlarm> cleared = new ArrayList<>();
-        cleared.add(rec("b", "dismissed", 3_000L));
+        cleared.add(rec("b", "dismissed", 3_000L)); // newest first, as plan() returns them
         cleared.add(rec("c", "dismissed", 2_000L));
 
-        Map<String, Long> capped = AlarmHistory.mergeTombstones(existing, cleared, 2);
+        Set<String> capped = AlarmHistory.mergeGuard(existing, cleared, 2);
 
         assertEquals(2, capped.size());
-        assertTrue(capped.containsKey("b"));
-        assertTrue(capped.containsKey("c"));
-        assertFalse(capped.containsKey("a"));
+        assertTrue(capped.contains("b"));
+        assertTrue(capped.contains("c"));
+        assertFalse(capped.contains("a"));
+        for (String id : capped) {
+            assertFalse("the guard must hold ids, not records", id.contains("label-"));
+        }
     }
 
     @Test
-    public void clearedAlarmNeverRingsAgain() throws Exception {
-        FeedModel.Feed feed = FeedModel.parse(
-                "{\"v\":1,\"rev\":2,\"alarms\":[{\"id\":\"gone\",\"atMillis\":1000}]}");
-        Set<String> tombstones = new HashSet<>();
-        tombstones.add("gone");
-
-        FeedModel.Plan p = FeedModel.apply(feed, 1, new HashMap<>(), tombstones, 5_000L);
-
-        assertEquals(0, p.toRingNow.size()); // late alarms ring, but a cleared one never does
-        assertEquals(0, p.toSchedule.size());
-    }
-
-    @Test
-    public void clearArchivesHistoryAndKeepsScheduledAlarms() {
+    public void clearDeletesTheRecordsAndLeavesOnlyTheIds() {
         Context c = app();
         Map<String, FeedStore.StoredAlarm> stored = new LinkedHashMap<>();
         stored.put("future", rec("future", "scheduled", 9_000_000L));
         stored.put("past", rec("past", "dismissed", 1_000L));
+        stored.put("missed", rec("missed", "missed", 500L));
         FeedStore.INSTANCE.saveAlarms(c, stored);
 
         int cleared = FeedStore.INSTANCE.clearAlarmHistory(c);
 
-        assertEquals(1, cleared);
+        assertEquals(2, cleared);
+        // scheduled alarms stay, and history is empty
         assertEquals(1, FeedStore.INSTANCE.alarms(c).size());
         assertTrue(FeedStore.INSTANCE.alarms(c).containsKey("future"));
-        assertEquals(1, FeedStore.INSTANCE.alarmArchive(c).size());
-        assertEquals("past", FeedStore.INSTANCE.alarmArchive(c).get(0).getId());
-        assertTrue(FeedStore.INSTANCE.alarmTombstones(c).containsKey("past"));
+        int history = 0;
+        for (FeedStore.StoredAlarm a : FeedStore.INSTANCE.alarms(c).values()) {
+            if (AlarmHistory.isTerminal(a.getStatus())) history++;
+        }
+        assertEquals(0, history);
+        // only the ids survive
+        Set<String> guard = FeedStore.INSTANCE.alarmGuard(c);
+        assertEquals(2, guard.size());
+        assertTrue(guard.contains("past"));
+        assertTrue(guard.contains("missed"));
+        // and nothing readable about them is left anywhere in storage
+        SharedPreferences p = c.getSharedPreferences("feed", Context.MODE_PRIVATE);
+        for (String key : p.getAll().keySet()) {
+            String value = String.valueOf(p.getAll().get(key));
+            assertFalse("cleared label still stored under " + key, value.contains("label-past"));
+            assertFalse("cleared label still stored under " + key, value.contains("label-missed"));
+        }
+        assertFalse("0.5.1 archive key must not be written", p.contains("alarmArchive"));
         assertEquals(0, FeedStore.INSTANCE.clearAlarmHistory(c)); // nothing left to clear
     }
 
     @Test
-    public void restorePutsArchivedRecordsBackAndKeepsTombstones() {
+    public void republishedClearedAlarmDoesNotRing() throws Exception {
         Context c = app();
         Map<String, FeedStore.StoredAlarm> stored = new LinkedHashMap<>();
-        stored.put("past", rec("past", "missed", 1_000L));
+        stored.put("gone", rec("gone", "dismissed", 1_000L));
         FeedStore.INSTANCE.saveAlarms(c, stored);
         FeedStore.INSTANCE.clearAlarmHistory(c);
 
-        int restored = FeedStore.INSTANCE.restoreAlarmArchive(c);
+        FeedModel.Feed feed = FeedModel.parse(
+                "{\"v\":1,\"rev\":2,\"alarms\":[{\"id\":\"gone\",\"atMillis\":1000}]}");
+        FeedModel.Plan p = FeedModel.apply(feed, 1, new HashMap<>(), FeedStore.INSTANCE.alarmGuard(c), 5_000L);
 
-        assertEquals(1, restored);
-        assertTrue(FeedStore.INSTANCE.alarms(c).containsKey("past"));
-        assertEquals(0, FeedStore.INSTANCE.alarmArchive(c).size());
-        assertTrue(FeedStore.INSTANCE.alarmTombstones(c).containsKey("past"));
+        assertEquals(0, p.toRingNow.size()); // a past alarm would ring here without the guard
+        assertEquals(0, p.toSchedule.size());
+    }
+
+    @Test
+    public void clearTouchesOnlyAlarmsAndTheGuard() {
+        Context c = app();
+        Map<String, FeedStore.StoredAlarm> stored = new LinkedHashMap<>();
+        stored.put("past", rec("past", "dismissed", 1_000L));
+        stored.put("future", rec("future", "scheduled", 9_000_000L));
+        FeedStore.INSTANCE.saveAlarms(c, stored);
+        // Reminders live in the feed document, which a clear never reads or writes.
+        SharedPreferences p = c.getSharedPreferences("feed", Context.MODE_PRIVATE);
+        p.edit().putString("feedDoc", "{\"v\":1}").putLong("lastAppliedRev", 42L).apply();
+
+        FeedStore.INSTANCE.clearAlarmHistory(c);
+
+        assertEquals("{\"v\":1}", p.getString("feedDoc", null));
+        assertEquals(42L, p.getLong("lastAppliedRev", 0L));
+        assertTrue(FeedStore.INSTANCE.alarms(c).containsKey("future"));
+        assertEquals("scheduled", FeedStore.INSTANCE.alarms(c).get("future").getStatus());
     }
 }

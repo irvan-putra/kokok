@@ -85,7 +85,7 @@ class UiRenderTest {
     }
 
     @Test
-    fun clearHistoryArchivesAndRendersArchive() {
+    fun clearHistoryEmptiesTheList() {
         val c = RuntimeEnvironment.getApplication()
         c.feedUrl = "https://example.test/feed"; c.verifyKeyset = "{}"
         val now = System.currentTimeMillis()
@@ -103,15 +103,13 @@ class UiRenderTest {
         // main looper idled, which this render test does not exercise.
         org.junit.Assert.assertEquals(2, FeedStore.clearAlarmHistory(c))
         org.junit.Assert.assertEquals(1, FeedStore.alarms(c).size)
-        org.junit.Assert.assertEquals(2, FeedStore.alarmArchive(c).size)
-        org.junit.Assert.assertTrue(FeedStore.alarmTombstones(c).containsKey("fictional-old"))
+        org.junit.Assert.assertEquals(2, FeedStore.alarmGuard(c).size)
         val a2 = Robolectric.buildActivity(MainActivity::class.java).create().resume().visible().get()
         val root2 = a2.findViewById<View>(android.R.id.content)
-        val archiveToggle = root2.findViewWithTag<View>("alarm-archive-toggle")
-        org.junit.Assert.assertNotNull(archiveToggle)
-        render(root2, File("build/outputs/ui/alarm-archive-collapsed.png"))
-        archiveToggle.performClick()
-        render(root2, File("build/outputs/ui/alarm-archive.png"))
+        // History is empty, so neither the history section nor an archive exists.
+        org.junit.Assert.assertNull(root2.findViewWithTag<View>("alarm-history-toggle"))
+        org.junit.Assert.assertNull(root2.findViewWithTag<View>("alarm-archive-toggle"))
+        render(root2, File("build/outputs/ui/history-cleared.png"))
     }
 
     @Test

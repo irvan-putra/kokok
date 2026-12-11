@@ -34,7 +34,6 @@ import java.util.Locale
 class MainActivity : Activity() {
 
     private var historyExpanded = false
-    private var archiveExpanded = false
     private var soundPreview: android.media.MediaPlayer? = null
     private val previewHandler = android.os.Handler(android.os.Looper.getMainLooper())
     private val stopPreviewTask = Runnable { stopSoundPreview() }
@@ -353,45 +352,18 @@ class MainActivity : Activity() {
                 root.addView(button("clear alarm history (${history.size})", topPad = 16) {
                     AlertDialog.Builder(this)
                         .setTitle("Clear alarm history?")
-                        .setMessage("Moves ${history.size} past alarms (dismissed, canceled or missed) out of this list into the archive. Scheduled alarms, reminders and your pairing are not touched. Nothing is deleted: they are archived, and a cleared alarm never rings again.")
+                        .setMessage("Permanently deletes ${history.size} past alarms (dismissed, canceled or missed). They cannot be restored. Scheduled alarms, reminders and your pairing are not touched. A cleared alarm can never ring again.")
                         .setNegativeButton("Cancel", null)
                         .setPositiveButton("Clear history") { _, _ ->
                             val cleared = FeedStore.clearAlarmHistory(this)
                             historyExpanded = false
-                            archiveExpanded = true
-                            Toast.makeText(this, "$cleared alarms archived", Toast.LENGTH_LONG).show()
+                            Toast.makeText(this, "$cleared alarms deleted", Toast.LENGTH_LONG).show()
                             render()
                         }
                         .show()
                 }.apply { tag = "alarm-history-clear" })
             }
         }
-        val archive = FeedStore.alarmArchive(this)
-        if (archive.isNotEmpty()) {
-            root.addView(button(if (archiveExpanded) "hide archive (${archive.size})" else "show archive (${archive.size})") {
-                archiveExpanded = !archiveExpanded
-                render()
-            }.apply { tag = "alarm-archive-toggle" })
-            if (archiveExpanded) {
-                root.addView(text("archive - cleared from the alarm list and kept here. Restoring puts them back in history; a restored alarm still never rings again.", 14f, Color.DKGRAY))
-                for (a in archive.sortedBy { it.atMillis }) root.addView(alarmRow(a).apply { tag = "alarm-archive-row" })
-                root.addView(button("restore archived alarms (${archive.size})", topPad = 16) {
-                    AlertDialog.Builder(this)
-                        .setTitle("Restore archived alarms?")
-                        .setMessage("Puts ${archive.size} archived alarms back into the alarm list as history. They still never ring again.")
-                        .setNegativeButton("Cancel", null)
-                        .setPositiveButton("Restore") { _, _ ->
-                            val restored = FeedStore.restoreAlarmArchive(this)
-                            archiveExpanded = false
-                            historyExpanded = true
-                            Toast.makeText(this, "$restored alarms restored", Toast.LENGTH_LONG).show()
-                            render()
-                        }
-                        .show()
-                }.apply { tag = "alarm-archive-restore" })
-            }
-        }
-
         root.addView(button("test alarm (rings in 60 s)", topPad = 24) {
             val id = "local-${System.currentTimeMillis()}"
             val at = System.currentTimeMillis() + 60_000

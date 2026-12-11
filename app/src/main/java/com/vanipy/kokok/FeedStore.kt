@@ -77,67 +77,46 @@ object FeedStore {
         o.optBoolean("snoozed", false),
     )
 
-    /** Cleared alarm history, newest first, capped. Archived, never deleted. */
-    fun alarmArchive(context: Context): List<StoredAlarm> {
-        val arr = JSONArray(prefs(context).getString("alarmArchive", "[]") ?: "[]")
-        val out = ArrayList<StoredAlarm>()
-        for (i in 0 until arr.length()) out.add(alarmFrom(arr.getJSONObject(i)))
+    /**
+     * Ids of alarms cleared from history. Ids only, capped, never shown in the
+     * app: they exist so a feed that still lists one cannot ring it again.
+     */
+    fun alarmGuard(context: Context): Set<String> {
+        val raw = (prefs(context).getString("alarmTombstones", null) ?: return LinkedHashSet()).trim()
+        val out = LinkedHashSet<String>()
+        if (raw.startsWith("{")) {
+            // 0.5.1 stored id -> time pairs; keep the ids and drop the times.
+            val obj = JSONObject(raw)
+            for (key in obj.keys()) out.add(key)
+        } else if (raw.startsWith("[")) {
+            val arr = JSONArray(raw)
+            for (i in 0 until arr.length()) out.add(arr.getString(i))
+        }
         return out
     }
 
-    fun saveAlarmArchive(context: Context, list: List<StoredAlarm>) {
+    fun saveAlarmGuard(context: Context, ids: Set<String>) {
         val arr = JSONArray()
-        for (a in list) arr.put(alarmJson(a))
-        prefs(context).edit().putString("alarmArchive", arr.toString()).apply()
-    }
-
-    /** Ids of cleared history that must never ring again, with the time they were cleared for. */
-    fun alarmTombstones(context: Context): Map<String, Long> {
-        val obj = JSONObject(prefs(context).getString("alarmTombstones", "{}") ?: "{}")
-        val out = LinkedHashMap<String, Long>()
-        for (key in obj.keys()) out[key] = obj.optLong(key, 0L)
-        return out
-    }
-
-    fun saveAlarmTombstones(context: Context, tombstones: Map<String, Long>) {
-        val obj = JSONObject()
-        for ((id, at) in tombstones) obj.put(id, at)
-        prefs(context).edit().putString("alarmTombstones", obj.toString()).apply()
+        for (id in ids) arr.put(id)
+        prefs(context).edit().putString("alarmTombstones", arr.toString()).apply()
     }
 
     /**
-     * Moves terminal alarms (dismissed, canceled, missed) out of the alarm list
-     * into the archive, and tombstones their ids so a feed that still lists one
-     * can never ring it again. Scheduled alarms, ringing alarms, reminders and
-     * pairing are untouched. Returns how many records were archived.
+     * Deletes terminal alarms (dismissed, canceled, missed) from storage and
+     * keeps only their ids in the capped guard, so a feed that still lists one
+     * can never ring it again. Scheduled alarms, a ringing alarm, reminders and
+     * pairing are untouched. Returns how many records were deleted.
      */
     fun clearAlarmHistory(context: Context): Int {
         val stored = alarms(context)
         val plan = AlarmHistory.plan(stored)
         if (plan.cleared.isEmpty()) return 0
         saveAlarms(context, plan.kept)
-        saveAlarmArchive(context,
-            AlarmHistory.mergeArchive(alarmArchive(context), plan.cleared, AlarmHistory.MAX_ARCHIVE))
-        saveAlarmTombstones(context,
-            AlarmHistory.mergeTombstones(alarmTombstones(context), plan.cleared, AlarmHistory.MAX_TOMBSTONES))
+        saveAlarmGuard(context,
+            AlarmHistory.mergeGuard(alarmGuard(context), plan.cleared, AlarmHistory.MAX_GUARD))
+        // 0.5.1 kept a copy of cleared records under this key; 0.5.2 keeps no copy.
+        prefs(context).edit().remove("alarmArchive").apply()
         return plan.cleared.size
-    }
-
-    /** Puts archived records back into the alarm list. Tombstones stay, so none can ring again. */
-    fun restoreAlarmArchive(context: Context): Int {
-        val archive = alarmArchive(context)
-        if (archive.isEmpty()) return 0
-        val stored = alarms(context)
-        var restored = 0
-        for ((id, record) in AlarmHistory.restored(archive)) {
-            if (!stored.containsKey(id)) {
-                stored[id] = record
-                restored++
-            }
-        }
-        saveAlarms(context, stored)
-        saveAlarmArchive(context, emptyList())
-        return restored
     }
 
     var Context.lastAppliedRev: Long

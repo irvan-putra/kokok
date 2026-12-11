@@ -11,8 +11,8 @@ android {
         applicationId = "com.vanipy.kokok"
         minSdk = 26
         targetSdk = 34
-        versionCode = 14
-        versionName = "0.5.1"
+        versionCode = 15
+        versionName = "0.5.2"
     }
 
     testOptions {

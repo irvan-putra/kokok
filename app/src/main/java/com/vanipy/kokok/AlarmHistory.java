@@ -1,31 +1,27 @@
 package com.vanipy.kokok;
 
 import java.util.ArrayList;
-import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
 /**
- * Alarm history cleanup: which stored alarms count as history, and how a clear
- * moves them into a capped archive without losing the replay guard.
+ * Alarm history cleanup: which stored alarms count as history, and what a clear
+ * leaves behind.
  *
  * A terminal record (dismissed, canceled, missed) is the app's proof that an
- * alarm already ran. Deleting it outright would let a later feed that still
- * lists the same id ring it again, so a clear also records a tombstone for
- * every cleared id, and FeedModel.apply treats those ids as terminal.
- *
- * Nothing here deletes a record: cleared records are archived, and the archive
- * can be put back in the alarm list.
+ * alarm already ran. A clear deletes those records for good, so the only thing
+ * kept is the id, in a capped guard list, and FeedModel.apply treats a guarded
+ * id as terminal. The guard holds ids and nothing else: no label, no time, no
+ * record, and it is never shown in the app.
  */
 public final class AlarmHistory {
     private AlarmHistory() {}
 
-    /** The archive keeps the newest cleared records; older ones fall off the end. */
-    public static final int MAX_ARCHIVE = 200;
-    /** Tombstones are tiny (id -> time) and only exist to stop a cleared alarm ringing again. */
-    public static final int MAX_TOMBSTONES = 500;
+    /** The guard keeps the newest cleared ids; older ones fall off the end. */
+    public static final int MAX_GUARD = 500;
 
     public static boolean isTerminal(String status) {
         return "dismissed".equals(status) || "canceled".equals(status) || "missed".equals(status);
@@ -51,46 +47,21 @@ public final class AlarmHistory {
         return p;
     }
 
-    /** Cleared records first, then what was already archived, newest first, no duplicate ids. */
-    public static List<FeedStore.StoredAlarm> mergeArchive(List<FeedStore.StoredAlarm> existing,
-                                                          List<FeedStore.StoredAlarm> cleared,
-                                                          int cap) {
-        List<FeedStore.StoredAlarm> out = new ArrayList<>();
-        Set<String> seen = new HashSet<>();
+    /**
+     * Ids only: what was already guarded, then the ids cleared now, with the
+     * oldest dropped first when the cap is reached. Nothing but ids is stored.
+     */
+    public static Set<String> mergeGuard(Set<String> existing,
+                                         List<FeedStore.StoredAlarm> cleared,
+                                         int cap) {
+        LinkedHashSet<String> all = new LinkedHashSet<>();
+        if (existing != null) all.addAll(existing);
         if (cleared != null) {
-            for (FeedStore.StoredAlarm a : cleared) if (seen.add(a.getId())) out.add(a);
-        }
-        if (existing != null) {
-            for (FeedStore.StoredAlarm a : existing) if (seen.add(a.getId())) out.add(a);
-        }
-        return out.size() > cap ? new ArrayList<>(out.subList(0, cap)) : out;
-    }
-
-    /** One tombstone per cleared id, keeping the newest entries when the cap is reached. */
-    public static Map<String, Long> mergeTombstones(Map<String, Long> existing,
-                                                    List<FeedStore.StoredAlarm> cleared,
-                                                    int cap) {
-        Map<String, Long> all = new LinkedHashMap<>();
-        if (existing != null) all.putAll(existing);
-        if (cleared != null) {
-            for (FeedStore.StoredAlarm a : cleared) all.put(a.getId(), a.getAtMillis());
+            // plan() returns newest first; append oldest first so the trim keeps the newest.
+            for (int i = cleared.size() - 1; i >= 0; i--) all.add(cleared.get(i).getId());
         }
         if (all.size() <= cap) return all;
-        List<Map.Entry<String, Long>> entries = new ArrayList<>(all.entrySet());
-        entries.sort((a, b) -> Long.compare(b.getValue(), a.getValue()));
-        Map<String, Long> trimmed = new LinkedHashMap<>();
-        for (int i = 0; i < cap && i < entries.size(); i++) {
-            trimmed.put(entries.get(i).getKey(), entries.get(i).getValue());
-        }
-        return trimmed;
-    }
-
-    /** Records to put back into the alarm list when the archive is restored. */
-    public static Map<String, FeedStore.StoredAlarm> restored(List<FeedStore.StoredAlarm> archive) {
-        Map<String, FeedStore.StoredAlarm> out = new LinkedHashMap<>();
-        if (archive != null) {
-            for (FeedStore.StoredAlarm a : archive) out.put(a.getId(), a);
-        }
-        return out;
+        List<String> ids = new ArrayList<>(all);
+        return new LinkedHashSet<>(ids.subList(ids.size() - cap, ids.size()));
     }
 }

@@ -66,20 +66,19 @@ plus an optional message you choose to send yourself.
   a reboot — they are notification-level and not mirrored into device-protected
   storage.
 
-## Alarm history and archive (0.5.1)
+## Alarm history (0.5.2)
 
 Past alarms stay in the list on purpose: a dismissed, canceled or missed record is how the app
 knows that alarm already ran, so a feed that still lists it cannot ring it again.
 
-- **Clear alarm history** (in the alarms section, only shown when there is history) moves those
-  records out of the list and into an archive. Scheduled alarms, a ringing alarm, reminders and
-  the pairing are untouched.
-- **Nothing is deleted.** The archive is kept on the phone, capped at the 200 newest records, and
-  has its own section where you can look at it and **restore** it back into the list.
-- **A cleared alarm never rings again.** Clearing also records a small tombstone per cleared id
-  (capped at 500), and the sync treats those ids as already finished. Without it, a later feed
-  that still listed an old alarm would make it ring immediately.
-- Clearing is a tap, never automatic. No permission, feed, pairing or reminder change.
+- **Clear alarm history** (in the alarms section, only shown when there is history) deletes those
+  records. Scheduled alarms, a ringing alarm, reminders and the pairing are untouched.
+- **They are gone, not archived.** No copy stays on the phone: no stored label, time or record,
+  and nothing to restore.
+- **A cleared alarm never rings again.** Clearing keeps one thing per cleared id, the id itself, in
+  a small capped list (500 ids, no labels and no times) that the sync treats as already finished.
+  Without it a later feed that still listed an old alarm would make it ring immediately. That list
+  is not shown anywhere in the app.
 
 ## Permissions, and why
 
