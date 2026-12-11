@@ -233,54 +233,8 @@ jobs:
             dist/kokok-v${{ env.VERSION_NAME }}.apk
           body_path: ${{ runner.temp }}/release-body.md
 
-  gallery-sync:
-    # The kaji gallery catalog is what the post-publish gate compares against,
-    # so it is updated from the release that was just published rather than
-    # waiting for someone to run the sync by hand.
-    needs: publish
-    if: github.event_name == 'workflow_dispatch' && github.event.inputs.release_version != ''
-    runs-on: ubuntu-latest
-    env:
-      VERSION_NAME: ${{ github.event.inputs.release_version }}
-    steps:
-      - name: dispatch the kaji gallery sync
-        env:
-          KAJI_TOKEN: ${{ secrets.KAJI_SYNC_TOKEN }}
-          GH_TOKEN: ${{ secrets.KAJI_SYNC_TOKEN }}
-        run: |
-          set -euo pipefail
-          if [ -z "${KAJI_TOKEN}" ]; then
-            echo "::error::KAJI_SYNC_TOKEN is not set, so the kaji gallery card cannot be updated for v${VERSION_NAME}"
-            exit 1
-          fi
-          gh workflow run sync-releases.yml -R irvan-putra/kaji -f apply=true -f only=kokok
-      - name: wait for the catalog to show this release
-        # The raw catalog URL is what the gate reads, so it is polled as-is
-        # instead of with a cache-busting query.
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          catalog="https://raw.githubusercontent.com/irvan-putra/kaji/main/gallery/apps.json"
-          want_sha="$(gh api "repos/${GITHUB_REPOSITORY}/releases/tags/v${VERSION_NAME}" --jq '.assets[0].digest' | sed 's/^sha256://')"
-          echo "published digest ${want_sha}"
-          deadline=$(( $(date +%s) + 900 ))
-          while :; do
-            got="$(curl -fsSL "$catalog" | jq -r '.apps[] | select(.name=="kokok") | "\(.version) \(.sha256)"' 2>/dev/null || true)"
-            echo "catalog card: ${got:-<unreadable>}"
-            if [ "$got" = "${VERSION_NAME} ${want_sha}" ]; then
-              echo "the gallery card reads v${VERSION_NAME} with the published digest"
-              exit 0
-            fi
-            if [ "$(date +%s)" -ge "$deadline" ]; then
-              echo "::error::the gallery catalog does not show v${VERSION_NAME} with the published digest after 15 minutes"
-              exit 1
-            fi
-            sleep 20
-          done
-
   verify-published:
-    needs: [publish, gallery-sync]
+    needs: publish
     uses: irvan-putra/patuh/.github/workflows/release-gate.yml@59d5e7e8dd16936812bf8ab19af212eecaec5dd2
     with:
       app: kokok
