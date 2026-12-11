@@ -85,6 +85,36 @@ class UiRenderTest {
     }
 
     @Test
+    fun clearHistoryArchivesAndRendersArchive() {
+        val c = RuntimeEnvironment.getApplication()
+        c.feedUrl = "https://example.test/feed"; c.verifyKeyset = "{}"
+        val now = System.currentTimeMillis()
+        val rows = linkedMapOf(
+            "fictional-future" to FeedStore.StoredAlarm("fictional-future", "fictional future wake-up", now + 3600000, 9, "scheduled"),
+            "fictional-old" to FeedStore.StoredAlarm("fictional-old", "fictional dismissed test", now - 3600000, 9, "dismissed", local = true),
+            "fictional-missed" to FeedStore.StoredAlarm("fictional-missed", "fictional missed test", now - 7200000, 9, "missed"))
+        FeedStore.saveAlarms(c, rows)
+        val a = Robolectric.buildActivity(MainActivity::class.java).create().resume().visible().get()
+        val root = a.findViewById<View>(android.R.id.content)
+        root.findViewWithTag<View>("alarm-history-toggle").performClick()
+        render(root, File("build/outputs/ui/history-expanded-clear.png"))
+        org.junit.Assert.assertNotNull(root.findViewWithTag<View>("alarm-history-clear"))
+        // The button's dialog action runs the same call; the dialog itself needs the
+        // main looper idled, which this render test does not exercise.
+        org.junit.Assert.assertEquals(2, FeedStore.clearAlarmHistory(c))
+        org.junit.Assert.assertEquals(1, FeedStore.alarms(c).size)
+        org.junit.Assert.assertEquals(2, FeedStore.alarmArchive(c).size)
+        org.junit.Assert.assertTrue(FeedStore.alarmTombstones(c).containsKey("fictional-old"))
+        val a2 = Robolectric.buildActivity(MainActivity::class.java).create().resume().visible().get()
+        val root2 = a2.findViewById<View>(android.R.id.content)
+        val archiveToggle = root2.findViewWithTag<View>("alarm-archive-toggle")
+        org.junit.Assert.assertNotNull(archiveToggle)
+        render(root2, File("build/outputs/ui/alarm-archive-collapsed.png"))
+        archiveToggle.performClick()
+        render(root2, File("build/outputs/ui/alarm-archive.png"))
+    }
+
+    @Test
     fun alarmActivityRendersRinging() {
         val context = RuntimeEnvironment.getApplication()
         val alarms = LinkedHashMap<String, FeedStore.StoredAlarm>()

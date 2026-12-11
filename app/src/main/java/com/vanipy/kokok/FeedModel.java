@@ -75,11 +75,22 @@ public final class FeedModel {
      * - a past-due new or changed alarm rings immediately no matter how late
      */
     public static Plan apply(Feed feed, long lastAppliedRev, Map<String, FeedStore.StoredAlarm> stored, long nowMillis) {
+        return apply(feed, lastAppliedRev, stored, java.util.Collections.<String>emptySet(), nowMillis);
+    }
+
+    /**
+     * As above, with the ids of cleared alarm history. A cleared id stays
+     * terminal forever: the record is gone from the list, so the tombstone is
+     * what stops a feed that still lists it from ringing it again.
+     */
+    public static Plan apply(Feed feed, long lastAppliedRev, Map<String, FeedStore.StoredAlarm> stored,
+                             java.util.Set<String> tombstoned, long nowMillis) {
         if (feed.rev <= lastAppliedRev) {
             throw new IllegalStateException("stale or replayed feed rev " + feed.rev + " <= " + lastAppliedRev);
         }
         Plan p = new Plan();
         for (Alarm a : feed.alarms) {
+            if (tombstoned != null && tombstoned.contains(a.id)) continue; // cleared history never rings again
             FeedStore.StoredAlarm prev = stored.get(a.id);
             if (prev != null && ("fired".equals(prev.getStatus()) || "missed".equals(prev.getStatus()) || "dismissed".equals(prev.getStatus()))) {
                 continue; // terminal state, never re-ring

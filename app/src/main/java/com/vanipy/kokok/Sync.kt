@@ -83,7 +83,7 @@ object Sync {
 
         val stored = FeedStore.alarms(context)
         val now = System.currentTimeMillis()
-        val plan = FeedModel.apply(feed, context.lastAppliedRev, stored, now)
+        val plan = FeedModel.apply(feed, context.lastAppliedRev, stored, FeedStore.alarmTombstones(context).keys, now)
 
         for (id in plan.toCancel) {
             Scheduler.cancel(context, id)
