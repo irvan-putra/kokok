@@ -2,6 +2,8 @@
 
 Alarms set for you by your assistant that ring fully offline once applied. AGPL-3.0.
 
+The roadmap is the [Roadmap](#roadmap): one line per item, each pointing at its issue.
+
 Install: signed APKs on the
 [releases page](https://github.com/irvan-putra/kokok/releases), also listed
 in the [kaji gallery](https://vanipy.com/kaji/apk/).
