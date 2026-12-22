@@ -173,14 +173,10 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot-save -noaudio -no-boot-anim -camera-back none -memory 2048
           script: |
             gradle connectedDebugAndroidTest -PkokokDeviceCoverage --no-daemon --max-workers=1
-            # AGP's own pull is not always where it is documented to be, so take the device's file
-            # directly and show what was found either way. A run with no measurement fails below
-            # rather than passing quietly.
-            mkdir -p app/build/device-coverage
-            adb exec-out run-as com.vanipy.kokok cat files/coverage.ec > app/build/device-coverage/coverage.ec || true
-            [ -s app/build/device-coverage/coverage.ec ] || rm -f app/build/device-coverage/coverage.ec
-            ls -l app/build/device-coverage/ || true
-            find app/build/outputs/code_coverage -name '*.ec' 2>/dev/null | head -5 || true
+            # AGP leaves the device's execution data under a directory named after the device, so
+            # say where it is before reading it. No measurement means this fails below, never passes
+            # quietly.
+            find app/build/outputs/code_coverage -name '*.ec' -print 2>/dev/null || true
             gradle deviceCoverageReport -PkokokDeviceCoverage --no-daemon --max-workers=1
             python3 tools/device-coverage.py
       - name: upload instrumented test report

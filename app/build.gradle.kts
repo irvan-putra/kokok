@@ -98,11 +98,10 @@ tasks.register<JacocoReport>("deviceCoverageReport") {
     classDirectories.setFrom(appClasses)
     sourceDirectories.setFrom(files("src/main/java"))
     executionData.setFrom(
-        // What AGP pulls off the device itself, and what the CI job pulls by hand when it does not.
+        // What AGP pulls off the device itself: one directory per device, so the pattern is deep.
         fileTree(layout.buildDirectory.dir("outputs/code_coverage/debugAndroidTest/connected")) {
             include("**/*.ec")
         },
-        fileTree(layout.buildDirectory.dir("device-coverage")) { include("**/*.ec") },
     )
     reports {
         xml.required.set(true)
