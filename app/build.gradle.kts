@@ -107,6 +107,9 @@ tasks.register<JacocoReport>("deviceCoverageReport") {
         xml.required.set(true)
         html.required.set(true)
         csv.required.set(true)
+        // Named explicitly: the default is the task's own name, which is not where anything reads it.
+        xml.outputLocation.set(layout.buildDirectory.file("reports/jacoco/deviceCoverage/deviceCoverage.xml"))
+        html.outputLocation.set(layout.buildDirectory.dir("reports/jacoco/deviceCoverage/html"))
     }
 }
 
