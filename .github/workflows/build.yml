@@ -101,7 +101,18 @@ jobs:
           api-level: 34
           arch: x86_64
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot-save -noaudio -no-boot-anim -camera-back none -memory 2048
-          script: bash tools/emulator_test.sh
+          script: |
+            bash tools/emulator_test.sh
+            # The bundled snoring model needs the phone's TensorFlow Lite runtime, so this is the
+            # only place SnoreClassifier.kt can run. A failure here is a real failure: the JVM gate
+            # does not cover that file and never claims to.
+            gradle connectedDebugAndroidTest --no-daemon --max-workers=1
+      - name: upload instrumented test report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: instrumented-test-report
+          path: app/build/reports/androidTests/connected/**
       - name: upload emulator evidence
         if: always()
         uses: actions/upload-artifact@v4

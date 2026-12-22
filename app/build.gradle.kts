@@ -14,6 +14,8 @@ android {
         targetSdk = 34
         versionCode = 15
         versionName = "0.5.2"
+        // The instrumented test drives the bundled model on a device; CI's emulator job runs it.
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
     testOptions {
@@ -49,6 +51,8 @@ dependencies {
     implementation("com.google.crypto.tink:tink-android:1.13.0")
     implementation("org.tensorflow:tensorflow-lite:2.16.1")
 
+    androidTestImplementation("androidx.test:runner:1.6.2")
+    androidTestImplementation("androidx.test.ext:junit:1.2.1")
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.robolectric:robolectric:4.14.1")
 }
