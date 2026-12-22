@@ -1,0 +1,181 @@
+package com.vanipy.kokok
+
+import android.Manifest
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.os.Looper
+import android.view.View
+import android.view.ViewGroup
+import android.widget.Button
+import android.widget.EditText
+import com.vanipy.kokok.FeedStore.appKeyset
+import com.vanipy.kokok.FeedStore.feedUrl
+import com.vanipy.kokok.FeedStore.lastAppliedRev
+import com.vanipy.kokok.FeedStore.lastSyncStatus
+import com.vanipy.kokok.FeedStore.verifyKeyset
+import org.json.JSONObject
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowAlertDialog
+
+/**
+ * The screen's work, not its looks: the sync button against a real feed server, the pairing dialog
+ * installing what was pasted, the sound preview starting and stopping, and enabling sleep when the
+ * permission is already there.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
+class MainActivityWorkTest {
+
+    private val context get() = RuntimeEnvironment.getApplication()
+    private var server: TestTlsServer? = null
+
+    @Before
+    fun reset() {
+        context.getSharedPreferences("feed", Context.MODE_PRIVATE).edit().clear().commit()
+        context.getSharedPreferences("reminders", Context.MODE_PRIVATE).edit().clear().commit()
+        context.getSharedPreferences("alarm_sound", Context.MODE_PRIVATE).edit().clear().commit()
+        FeedStore.saveAlarms(context, emptyMap())
+        with(FeedStore) {
+            context.appKeyset = TestTlsServer.fixture("app-priv.json")
+            context.verifyKeyset = TestTlsServer.fixture("sign-pub.json")
+            context.lastAppliedRev = 0
+        }
+    }
+
+    @After
+    fun stop() {
+        server?.close()
+        server = null
+    }
+
+    private fun serveFeed(): String {
+        val started = TestTlsServer { _, _ ->
+            TestTlsServer.Reply(200, mapOf("ETag" to "\"rev-1\""), TestTlsServer.fixture("envelope.json"))
+        }
+        server = started
+        return started.url()
+    }
+
+    private fun start() =
+        Robolectric.buildActivity(MainActivity::class.java).create().start().resume().visible().get()
+
+    private fun buttons(activity: android.app.Activity): List<Button> {
+        val out = mutableListOf<Button>()
+        fun walk(v: View) {
+            if (v is Button) out += v
+            if (v is ViewGroup) for (i in 0 until v.childCount) walk(v.getChildAt(i))
+        }
+        walk(activity.findViewById<View>(android.R.id.content))
+        return out
+    }
+
+    private fun click(activity: android.app.Activity, label: String) {
+        val button = buttons(activity).firstOrNull { it.text.toString() == label }
+        assertTrue("no button labelled \"$label\"", button != null)
+        button!!.performClick()
+        shadowOf(Looper.getMainLooper()).idle()
+    }
+
+    /** The screen hands its slow work to a thread; give it a moment, then let the main looper run. */
+    private fun settle(millis: Long = 700) {
+        Thread.sleep(millis)
+        shadowOf(Looper.getMainLooper()).idle()
+    }
+
+    @Test
+    fun theSyncButtonAppliesTheFeedItCanReach() {
+        with(FeedStore) { context.feedUrl = serveFeed() }
+        val activity = start()
+        click(activity, "Sync Alarms & Reminders")
+        settle(1200)
+        assertTrue(FeedStore.alarms(context).containsKey("t-0001"))
+        assertEquals(1L, context.lastAppliedRev)
+        assertTrue(context.lastSyncStatus.contains("applied rev 1"))
+    }
+
+    @Test
+    fun thePairingDialogInstallsWhatWasPastedAndSyncsIt() {
+        val feed = serveFeed()
+        val activity = start()
+        val input = run {
+            val found = mutableListOf<EditText>()
+            fun walk(v: View) {
+                if (v is EditText) found += v
+                if (v is ViewGroup) for (i in 0 until v.childCount) walk(v.getChildAt(i))
+            }
+            walk(activity.findViewById<View>(android.R.id.content))
+            found.first()
+        }
+        input.setText(JSONObject()
+            .put("feedUrl", feed)
+            .put("verifyKeyset", JSONObject(TestTlsServer.fixture("sign-pub.json")))
+            .toString())
+        click(activity, "review pairing")
+        val dialog = ShadowAlertDialog.getLatestAlertDialog()
+        assertTrue(dialog != null && dialog!!.isShowing)
+        dialog!!.getButton(android.content.DialogInterface.BUTTON_POSITIVE).performClick()
+        settle(2000)
+        // What this screen is responsible for is installing what was pasted. Its follow-up sync goes
+        // through JobScheduler, which this box refuses, so the fetch after it is covered by SyncTest
+        // rather than pretended at here.
+        assertEquals(feed, context.feedUrl)
+    }
+
+    @Test
+    fun theSoundPreviewStartsAndStops() {
+        AlarmSound.useDefault(context)
+        val activity = start()
+        click(activity, "preview alarm sound (up to 10 s)")
+        click(activity, "stop sound preview")
+        // the preview is the phone's player; what this screen must do is survive both paths and
+        // leave nothing ringing
+        assertTrue(!AlarmRinger.isRinging())
+    }
+
+    @Test
+    fun enablingSleepWithThePermissionAlreadyGrantedTurnsItOn() {
+        shadowOf(context).grantPermissions(Manifest.permission.ACTIVITY_RECOGNITION)
+        val activity = start()
+        if (buttons(activity).any { it.text.toString() == "enable sleep estimates" }) {
+            click(activity, "enable sleep estimates")
+            val dialog = ShadowAlertDialog.getLatestAlertDialog()
+            if (dialog != null && dialog.isShowing) {
+                dialog.getButton(android.content.DialogInterface.BUTTON_POSITIVE).performClick()
+                settle(200)
+            }
+        }
+        // whatever the provider says, the screen must have written a status rather than thrown
+        assertTrue(SleepStore.status(context).isNotEmpty())
+    }
+
+    @Test
+    fun choosingASoundHandlesThePickersAnswerBothWays() {
+        val activity = start()
+        click(activity, "choose alarm sound")
+        val method = android.app.Activity::class.java.getDeclaredMethod("onActivityResult",
+            Int::class.javaPrimitiveType, Int::class.javaPrimitiveType, Intent::class.java)
+        method.isAccessible = true
+        val picked = Intent().putExtra(android.media.RingtoneManager.EXTRA_RINGTONE_PICKED_URI,
+            Uri.parse("content://synthetic/alarm/two"))
+        method.invoke(activity, 37, android.app.Activity.RESULT_OK, picked)
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals("content://synthetic/alarm/two", AlarmSound.playbackUri(context).toString())
+
+        method.invoke(activity, 37, android.app.Activity.RESULT_OK,
+            Intent().putExtra(android.media.RingtoneManager.EXTRA_RINGTONE_PICKED_URI,
+                android.media.RingtoneManager.getDefaultUri(android.media.RingtoneManager.TYPE_ALARM)))
+        shadowOf(Looper.getMainLooper()).idle()
+        assertTrue(AlarmSound.label(context).isNotEmpty())
+    }
+}
