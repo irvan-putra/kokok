@@ -1,0 +1,130 @@
+package com.vanipy.kokok
+
+import android.content.Context
+import android.content.Intent
+import com.vanipy.kokok.FeedStore.feedUrl
+import android.media.AudioManager
+import android.os.Looper
+import android.os.PowerManager
+import android.os.UserManager
+import android.view.View
+import android.view.ViewGroup
+import android.widget.Button
+import android.widget.TextView
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+
+/**
+ * The states the first screen has to show and the first pass did not reach: a locked phone, a
+ * night-noise session already running, a phone that already excludes kokok from battery limits, an
+ * alarm volume at zero, and a share that is not text.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
+class MainActivityStatesTest {
+
+    private val context get() = RuntimeEnvironment.getApplication()
+
+    @Before
+    fun reset() {
+        context.getSharedPreferences("feed", Context.MODE_PRIVATE).edit().clear().commit()
+        context.getSharedPreferences("reminders", Context.MODE_PRIVATE).edit().clear().commit()
+        FeedStore.saveAlarms(context, emptyMap())
+        NightNoiseService.active = false
+        shadowOf(context.getSystemService(UserManager::class.java)).setUserUnlocked(true)
+    }
+
+    private fun start() =
+        Robolectric.buildActivity(MainActivity::class.java).create().start().resume().visible().get()
+
+    private fun texts(activity: android.app.Activity): List<String> {
+        val out = mutableListOf<String>()
+        fun walk(v: View) {
+            if (v is TextView) out += v.text.toString()
+            if (v is ViewGroup) for (i in 0 until v.childCount) walk(v.getChildAt(i))
+        }
+        walk(activity.findViewById<View>(android.R.id.content))
+        return out
+    }
+
+    private fun buttons(activity: android.app.Activity): List<Button> {
+        val out = mutableListOf<Button>()
+        fun walk(v: View) {
+            if (v is Button) out += v
+            if (v is ViewGroup) for (i in 0 until v.childCount) walk(v.getChildAt(i))
+        }
+        walk(activity.findViewById<View>(android.R.id.content))
+        return out
+    }
+
+    @Test
+    fun aLockedPhoneSeesBothSectionsLockedRatherThanWrongNumbers() {
+        shadowOf(context.getSystemService(UserManager::class.java)).setUserUnlocked(false)
+        val activity = start()
+        val shown = texts(activity)
+        assertTrue(shown.any { it.contains("Unlock phone to view or change sleep estimates") })
+        assertTrue(shown.any { it.contains("Unlock phone to view or change night noise levels") })
+    }
+
+    @Test
+    fun aRunningNightNoiseSessionOffersStopInsteadOfStart() {
+        NightNoiseService.active = true
+        val activity = start()
+        assertTrue(buttons(activity).any { it.text.toString() == "stop night listening" })
+        buttons(activity).first { it.text.toString() == "stop night listening" }.performClick()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertNotNull(activity)
+    }
+
+    @Test
+    fun aPhoneThatAlreadyExcludesKokokSaysSoAndOffersNoButton() {
+        shadowOf(context.getSystemService(PowerManager::class.java))
+            .setIgnoringBatteryOptimizations(context.packageName, true)
+        val activity = start()
+        assertTrue(texts(activity).any { it.contains("battery optimization excluded") })
+        assertTrue(buttons(activity).none { it.text.toString().startsWith("exclude from battery") })
+    }
+
+    @Test
+    fun aSilentAlarmVolumeIsNamedNotJustNumbered() {
+        context.getSystemService(AudioManager::class.java).setStreamVolume(AudioManager.STREAM_ALARM, 0, 0)
+        val activity = start()
+        assertTrue(texts(activity).any { it.contains("(silent)") })
+    }
+
+    @Test
+    fun aShareThatIsNotTextIsIgnored() {
+        val activity = start()
+        val method = android.app.Activity::class.java.getDeclaredMethod("onNewIntent", Intent::class.java)
+        method.isAccessible = true
+        method.invoke(activity, Intent(Intent.ACTION_SEND).apply {
+            type = "image/png"
+            putExtra(Intent.EXTRA_TEXT, "not a pairing")
+        })
+        shadowOf(Looper.getMainLooper()).idle()
+        // no dialog was opened for a share this screen does not handle
+        org.robolectric.shadows.ShadowAlertDialog.reset()
+        method.invoke(activity, Intent(Intent.ACTION_SEND).apply {
+            type = "image/png"
+            putExtra(Intent.EXTRA_TEXT, "not a pairing")
+        })
+        shadowOf(Looper.getMainLooper()).idle()
+        org.junit.Assert.assertNull(org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog())
+    }
+
+    @Test
+    fun anUnpairedPhoneOffersReviewRatherThanReplacement() {
+        with(FeedStore) { context.feedUrl = "" }
+        val activity = start()
+        assertTrue(buttons(activity).any { it.text.toString() == "review pairing" })
+        assertTrue(texts(activity).any { it.contains("not paired") })
+    }
+}
