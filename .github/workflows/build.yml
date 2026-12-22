@@ -53,6 +53,10 @@ jobs:
         run: gradle testDebugUnitTest --tests '*KeysColdStartTest' --no-daemon --max-workers=1
       - name: unit tests
         run: gradle testDebugUnitTest --no-daemon --max-workers=1 --refresh-dependencies
+      - name: coverage gate
+        run: |
+          gradle jacocoTestReport -x testDebugUnitTest --no-daemon --max-workers=1
+          python3 tools/coverage-ratchet.py
       - name: upload rendered UI screenshots
         if: always()
         uses: actions/upload-artifact@v4
