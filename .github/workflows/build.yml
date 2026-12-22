@@ -3,6 +3,8 @@ name: build
 on:
   push:
     branches: [main, integration/pairing-icon-volume, feature/sleep-monitoring]
+  pull_request:
+    branches: [main]
   workflow_dispatch:
     inputs:
       release_version:
