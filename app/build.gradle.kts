@@ -21,6 +21,10 @@ android {
         unitTests.all {
             it.maxHeapSize = "640m"
             it.maxParallelForks = 1
+            // A test that serves HTTPS to the code under test needs the JDK's own TLS provider to
+            // read java.net internals; the module system closes that by default and the handshake
+            // dies before it starts. Test JVM only: nothing about the shipped app changes.
+            it.jvmArgs("--add-opens=java.base/java.net=ALL-UNNAMED")
             // Robolectric defines the app's classes in its own sandbox classloader, which reports
             // no source location; without this every class a Robolectric test exercises is measured
             // as if it never ran. jdk.internal.* is out because the JDK's loader is not our code.
