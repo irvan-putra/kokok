@@ -3,6 +3,9 @@ name: build
 on:
   push:
     branches: [main, integration/pairing-icon-volume, feature/sleep-monitoring]
+  # A pull request runs the checks that need no signing key and publish nothing: the source gate,
+  # the unit tests and the coverage gate, and the emulator smoke. Release, publish, verify-published
+  # and signed-upgrade stay on workflow_dispatch, where the credentials they need exist.
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -185,6 +188,7 @@ jobs:
 
   candidate-bytes:
     needs: release
+    if: github.event_name != 'pull_request'
     uses: irvan-putra/patuh/.github/workflows/release-gate.yml@1a18c4b9a17e31b7cc401df7e9f58b6e2450f012
     with:
       app: kokok
@@ -241,6 +245,7 @@ jobs:
 
   verify-published:
     needs: publish
+    if: github.event_name != 'pull_request'
     uses: irvan-putra/patuh/.github/workflows/release-gate.yml@1a18c4b9a17e31b7cc401df7e9f58b6e2450f012
     with:
       app: kokok
