@@ -171,13 +171,18 @@ jobs:
           api-level: 34
           arch: x86_64
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot-save -noaudio -no-boot-anim -camera-back none -memory 2048
-          script: gradle connectedDebugAndroidTest --no-daemon --max-workers=1
+          script: |
+            gradle connectedDebugAndroidTest -PkokokDeviceCoverage --no-daemon --max-workers=1
+            gradle deviceCoverageReport -PkokokDeviceCoverage --no-daemon --max-workers=1
+            python3 tools/device-coverage.py
       - name: upload instrumented test report
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: instrumented-test-report
-          path: app/build/reports/androidTests/connected/**
+          path: |
+            app/build/reports/androidTests/connected/**
+            app/build/reports/jacoco/deviceCoverage/**
 
   release:
     runs-on: ubuntu-latest

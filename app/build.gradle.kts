@@ -40,6 +40,16 @@ android {
     buildFeatures {
         buildConfig = true
     }
+
+    buildTypes {
+        debug {
+            // Off unless a build asks for it: coverage instrumentation changes the debug APK, and
+            // the shipped artifact should not carry it. CI's device job passes -PkokokDeviceCoverage.
+            if (project.hasProperty("kokokDeviceCoverage")) {
+                enableAndroidTestCoverage = true
+            }
+        }
+    }
 }
 
 kotlin {
@@ -77,6 +87,26 @@ val appClasses = files(
 val unitData = fileTree(layout.buildDirectory) {
     include("outputs/unit_test_code_coverage/debugUnitTest/**/*.exec")
     include("jacoco/testDebugUnitTest.exec")
+}
+
+// The instrumented run's own measurement, reported on its own. It is not merged into the JVM gate:
+// the gate stays exactly as strict as it is, and this shows what a device covered instead of asking
+// anyone to believe that a passing test means covered instructions.
+tasks.register<JacocoReport>("deviceCoverageReport") {
+    // No dependsOn: it reads the execution data the instrumented run already left behind, so it can
+    // be asked for on its own without re-running a device.
+    classDirectories.setFrom(appClasses)
+    sourceDirectories.setFrom(files("src/main/java"))
+    executionData.setFrom(
+        fileTree(layout.buildDirectory.dir("outputs/code_coverage/debugAndroidTest/connected")) {
+            include("*.ec")
+        },
+    )
+    reports {
+        xml.required.set(true)
+        html.required.set(true)
+        csv.required.set(true)
+    }
 }
 
 tasks.register<JacocoReport>("jacocoTestReport") {
