@@ -48,7 +48,8 @@ def main():
             for c in sf:
                 if c.get("type") in dict(MEASURES):
                     counts[c.get("type")] = (int(c.get("missed") or 0), int(c.get("covered") or 0))
-            covered, missed = counts.get("INSTRUCTION", (0, 0))
+            # counts hold (missed, covered): read them in that order, not the other way round.
+            missed, covered = counts.get("INSTRUCTION", (0, 0))
             if covered + missed == 0:
                 continue
             rows.append((covered, covered + missed, pkg_name + "/" + sf.get("name")))
