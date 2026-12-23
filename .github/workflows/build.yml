@@ -43,6 +43,13 @@ jobs:
         with:
           cache-disabled: true
           gradle-version: "8.7"
+      - name: Cache Robolectric artifacts
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: ${{ runner.os }}-robolectric-${{ hashFiles('app/build.gradle.kts') }}
+          restore-keys: |
+            ${{ runner.os }}-robolectric-
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
@@ -365,6 +372,13 @@ jobs:
         with: {distribution: temurin, java-version: '17'}
       - uses: gradle/actions/setup-gradle@v4
         with: {cache-disabled: true, gradle-version: '8.7'}
+      - name: Cache Robolectric artifacts
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: ${{ runner.os }}-robolectric-${{ hashFiles('app/build.gradle.kts') }}
+          restore-keys: |
+            ${{ runner.os }}-robolectric-
       - run: gradle testDebugUnitTest --tests '*FeedModelTest' --no-daemon --max-workers=1 --refresh-dependencies
       - uses: actions/upload-artifact@v4
         if: always()
@@ -387,6 +401,13 @@ jobs:
         with: {distribution: temurin, java-version: '17'}
       - uses: gradle/actions/setup-gradle@v4
         with: {cache-disabled: true, gradle-version: '8.7'}
+      - name: Cache Robolectric artifacts
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: ${{ runner.os }}-robolectric-${{ hashFiles('app/build.gradle.kts') }}
+          restore-keys: |
+            ${{ runner.os }}-robolectric-
       - uses: actions/setup-python@v5
         with: {python-version: '3.11'}
       - run: pip install tink pillow==12.3.0
