@@ -129,7 +129,14 @@ class ReminderKindsNotificationTest {
 
     @Test
     fun aSlottedCheckinCountsDownToTheSlotThatIsNext() {
-        val now = System.currentTimeMillis()
+        // A fixed instant, not the wall clock: the slot this test asserts on is the first of six
+        // four hours apart from 08:00, so a run at any other hour failed for the time of day rather
+        // than for the code. 08:30 in the machine's own zone is inside the first slot.
+        val now = Calendar.getInstance(tz).apply {
+            set(2026, Calendar.MARCH, 2, 8, 30, 0)
+            set(Calendar.MILLISECOND, 0)
+        }.timeInMillis
+        val day = ReminderModel.dateString(now, tz)
         val def = ReminderModel.Reminder("smile", "Teeth", 8, 0, emptySet(), 60, false,
             ReminderModel.KIND_CHECKIN, 0, "", "", 6, 240,
             listOf("after waking", "after breakfast", "before sleep"))
@@ -141,13 +148,13 @@ class ReminderKindsNotificationTest {
         assertEquals("nothing done yet: the day is the deadline",
             ReminderModel.endOfDay(now, tz), first.deadline)
 
-        state.counts[today()] = 1
-        state.lastMillis[today()] = now
+        state.counts[day] = 1
+        state.lastMillis[day] = now
         val cooling = ReminderReceiver.checkinBody(def, state, now, tz)
         assertEquals("after breakfast · 1 of 6 today", cooling.label)
         assertEquals(now + 240 * 60_000L, cooling.deadline)
 
-        state.counts[today()] = 6
+        state.counts[day] = 6
         val done = ReminderReceiver.checkinBody(def, state, now, tz)
         assertEquals("6 of 6 today", done.label.substringAfter(" · "))
         assertEquals(ReminderModel.endOfDay(now, tz), done.deadline)
