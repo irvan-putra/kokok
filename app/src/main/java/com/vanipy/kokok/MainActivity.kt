@@ -473,7 +473,7 @@ class MainActivity : Activity() {
 
     private fun renderReminders() {
         root.addView(text("reminders", 20f, Color.BLACK, bold = true, topPad = 32))
-        root.addView(text("recurring, from the feed. They notify with \"again in N min\" and \"done\" actions; swiping the notification away also brings it back in N min. A reminder found late still fires, same day only.", 14f, Color.DKGRAY))
+        root.addView(text("recurring, from the feed. A timed reminder notifies with \"again in N min\" and \"done\"; a check-in counts the days in a row and shows the time left today; a quota counts what is collected before its window closes. Swiping the notification away brings it back later today. A reminder found late still fires, same day only.", 14f, Color.DKGRAY))
         val defs = ReminderStore.defs(this).values.sortedBy { it.timeString() }
         if (defs.isEmpty()) {
             root.addView(text("none in the feed. Reminders your assistant publishes appear here once applied.", 16f, Color.DKGRAY))
@@ -494,8 +494,18 @@ class MainActivity : Activity() {
             }
             val nextText = if (next > 0) df.format(Date(next)) else "no upcoming occurrence"
             val bell = if (def.ring) "\u23F0" else "\uD83D\uDD14"
-            root.addView(text("$bell  ${def.timeString()}  ${def.label} — next: $nextText" +
-                (if (status.isNotEmpty()) " ($status)" else ""), 16f, Color.BLACK))
+            // a check-in and a quota have a delivery hour, not an appointment, so the hour is
+            // not printed for them: what they are worth is the useful line
+            val line = when {
+                // no "next:" for a check-in: when it arrives is delivery, not an appointment
+                def.isCheckin -> "$bell  ${def.label} — " +
+                    ReminderModel.streak(state.doneDates, now, tz) + "-day run"
+                def.isQuota -> "$bell  ${def.label} — " +
+                    ReminderModel.quotaCount(state.doneDates, def.windowStart, def.windowEnd) +
+                    " of ${def.target}, closes ${def.windowEnd}"
+                else -> "$bell  ${def.timeString()}  ${def.label} — next: $nextText"
+            }
+            root.addView(text(line + (if (status.isNotEmpty()) " ($status)" else ""), 16f, Color.BLACK))
         }
     }
 

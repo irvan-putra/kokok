@@ -208,4 +208,31 @@ class UiRenderTest {
         }
     }
 
+
+    @Test
+    fun mainActivityRendersTheThreeKinds() {
+        val context = RuntimeEnvironment.getApplication()
+        context.feedUrl = "https://example.test/feed"
+        context.verifyKeyset = "{}"
+        context.lastSyncAt = System.currentTimeMillis()
+        context.lastSyncStatus = "applied rev 3: 3 reminders"
+        FeedStore.saveAlarms(context, emptyMap())
+        val tz = java.util.TimeZone.getDefault()
+        val c = java.util.Calendar.getInstance(tz)
+        c.add(java.util.Calendar.DAY_OF_YEAR, -1)
+        val state = ReminderModel.State()
+        state.doneDates.add(ReminderModel.dateString(c.timeInMillis, tz))
+        ReminderStore.saveDefs(context, linkedMapOf(
+            "li" to ReminderModel.Reminder("li", "LinkedIn puzzles", 13, 5, emptySet(), 60, false),
+            "duo" to ReminderModel.Reminder("duo", "Duolingo", 8, 0, emptySet(), 60, false,
+                ReminderModel.KIND_CHECKIN, 0, "", ""),
+            "wing" to ReminderModel.Reminder("wing", "Wingstop", 8, 0, emptySet(), 60, false,
+                ReminderModel.KIND_QUOTA, 6, "2027-03-01", "2026-12-01")))
+        ReminderStore.saveState(context, "duo", state)
+        ReminderStore.saveState(context, "wing", state)
+        val activity = Robolectric.buildActivity(MainActivity::class.java).create().resume().visible().get()
+        val out = File("build/outputs/ui/main-three-kinds.png")
+        render(activity.findViewById(android.R.id.content), out)
+        assertTrue(out.length() > 10_000)
+    }
 }
