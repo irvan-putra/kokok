@@ -77,16 +77,19 @@ class ReminderKindsTest {
     @Test
     fun aQuotaNeedsATargetAndAWindow() {
         val r = parse("""{"id":"wing","label":"Wingstop","kind":"quota","target":6,
-            "window_end":"2027-03-01"}""")
+            "window_start":"2026-12-01","window_end":"2027-03-01"}""")
         assertTrue(r.isQuota)
         assertEquals(6, r.target)
         assertEquals("2027-03-01", r.windowEnd)
 
         for (bad in listOf(
-            """{"id":"w","kind":"quota","window_end":"2027-03-01"}""",
-            """{"id":"w","kind":"quota","target":0,"window_end":"2027-03-01"}""",
-            """{"id":"w","kind":"quota","target":6,"window_end":"march"}""",
-            """{"id":"w","kind":"quota","target":6}""",
+            """{"id":"w","kind":"quota","window_start":"2026-12-01","window_end":"2027-03-01"}""",
+            """{"id":"w","kind":"quota","target":0,"window_start":"2026-12-01","window_end":"2027-03-01"}""",
+            """{"id":"w","kind":"quota","target":6,"window_start":"2026-12-01","window_end":"march"}""",
+            """{"id":"w","kind":"quota","target":6,"window_end":"2027-03-01"}""",
+            """{"id":"w","kind":"quota","target":6,"window_start":"2026-12-01"}""",
+            // a window that ends before it starts is refused rather than counted backwards
+            """{"id":"w","kind":"quota","target":6,"window_start":"2027-03-01","window_end":"2026-12-01"}""",
         )) {
             try {
                 parse(bad)
@@ -100,11 +103,12 @@ class ReminderKindsTest {
     @Test
     fun aQuotaSurvivesTheStore() {
         val r = parse("""{"id":"wing","label":"Wingstop","kind":"quota","target":6,
-            "window_end":"2027-03-01"}""")
+            "window_start":"2026-12-01","window_end":"2027-03-01"}""")
         val back = ReminderModel.parseReminder(ReminderModel.toJson(r))
         assertTrue(r.sameAs(back))
         assertEquals(6, back.target)
         assertEquals("2027-03-01", back.windowEnd)
+        assertEquals("2026-12-01", back.windowStart)
     }
 
     @Test
@@ -127,6 +131,15 @@ class ReminderKindsTest {
         // nothing done today or yesterday, so the run is over even with older days done
         assertEquals(0, ReminderModel.streak(setOf("2026-12-23", "2026-12-22"), now, utc))
         assertEquals(0, ReminderModel.streak(emptySet(), now, utc))
+    }
+
+    @Test
+    fun aCheckinsDeadlineIsTheEndOfTodayAndAQuotasIsTheEndOfItsWindow() {
+        val now = at(2026, 12, 25, 9, 0)
+        assertEquals(at(2026, 12, 25, 23, 59).let { it + 59_999 },
+            ReminderModel.endOfDay(now, utc))
+        assertEquals(at(2027, 3, 1, 23, 59) + 59_999,
+            ReminderModel.endOfDate("2027-03-01", utc))
     }
 
     @Test

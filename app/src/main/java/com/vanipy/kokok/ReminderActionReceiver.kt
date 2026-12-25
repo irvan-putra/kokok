@@ -32,9 +32,11 @@ class ReminderActionReceiver : BroadcastReceiver() {
                     state.snoozeUntilMillis = now + def.snoozeMinutes * 60_000L
                     // replaces the fired notification with the same reminder counting
                     // down to the next fire, the way a puzzle app shows its deadline
+                    val againText = if (def.isCheckin || def.isQuota) "later today"
+                    else "rings again in ${def.snoozeMinutes} min"
                     CountdownNotification.show(context, "rem:$id",
-                        def.label.ifEmpty { "reminder" },
-                        "rings again in ${def.snoozeMinutes} min", state.snoozeUntilMillis)
+                        def.label.ifEmpty { if (def.isCheckin) "check-in" else "reminder" },
+                        againText, state.snoozeUntilMillis)
                 }
             }
             else -> return

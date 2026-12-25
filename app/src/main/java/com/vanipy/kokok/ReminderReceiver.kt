@@ -36,36 +36,73 @@ class ReminderReceiver : BroadcastReceiver() {
         state.snoozeUntilMillis = 0
         ReminderStore.saveState(context, id, state)
 
-        if (def.ring) ringNow(context, def, today, now) else notify(context, def, now)
+        if (def.ring) ringNow(context, def, today, now) else notify(context, def, state, now)
         // parks the next occurrence (tomorrow or later); "again" reschedules sooner
         ReminderScheduler.scheduleNext(context, def)
     }
 
-    private fun notify(context: Context, def: ReminderModel.Reminder, now: Long) {
+    /**
+     * One notification, three scores. A timed reminder is due now and offers "again". A check-in
+     * has no hour: it carries the end of today as its deadline, counts that down in place, and
+     * says what the run is worth. A quota carries its count and the day its window closes, and
+     * does not count down, because a chronometer on a date months away reads as a number nobody
+     * can use.
+     */
+    private fun notify(context: Context, def: ReminderModel.Reminder, state: ReminderModel.State,
+                       now: Long) {
         val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         nm.createNotificationChannel(NotificationChannel(
             CHANNEL, "reminders", NotificationManager.IMPORTANCE_HIGH))
 
+        val tz = TimeZone.getDefault()
         val openPi = PendingIntent.getActivity(
             context, 0, Intent(context, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
         val againPi = actionIntent(context, def.id, ReminderActionReceiver.ACTION_AGAIN)
         val donePi = actionIntent(context, def.id, ReminderActionReceiver.ACTION_DONE)
 
-        val notif = android.app.Notification.Builder(context, CHANNEL)
+        val title = def.label.ifEmpty {
+            when {
+                def.isCheckin -> "check-in"
+                def.isQuota -> "stamps"
+                else -> "reminder"
+            }
+        }
+        val text = when {
+            def.isCheckin -> ReminderModel.streak(state.doneDates, now, tz)
+                .toString() + "-day run · time left today"
+            def.isQuota -> ReminderModel.quotaCount(state.doneDates, def.windowStart, def.windowEnd)
+                .toString() + " of " + def.target + " · closes " + def.windowEnd
+            else -> "again in ${def.snoozeMinutes} min, or done"
+        }
+        // a check-in's deadline is tonight; a quota's is the day its window closes; a timed
+        // reminder is due as it arrives
+        val deadline = when {
+            def.isCheckin -> ReminderModel.endOfDay(now, tz)
+            def.isQuota -> ReminderModel.endOfDate(def.windowEnd, tz)
+            else -> now
+        }
+        val againLabel = if (def.isCheckin || def.isQuota) "later today"
+        else "again in ${def.snoozeMinutes} min"
+        val doneLabel = if (def.isQuota) "stamp today" else "done"
+
+        val builder = android.app.Notification.Builder(context, CHANNEL)
             .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
-            .setContentTitle(def.label.ifEmpty { "reminder" })
-            .setContentText("again in ${def.snoozeMinutes} min, or done")
+            .setContentTitle(title)
+            .setContentText(text)
             .setCategory(android.app.Notification.CATEGORY_REMINDER)
-            .setWhen(now)
+            .setWhen(deadline)
             .setShowWhen(true)
             .setAutoCancel(false)
             .setContentIntent(openPi)
             // swiping the notification away means "remind me again", never "done"
             .setDeleteIntent(againPi)
-            .addAction(0, "again in ${def.snoozeMinutes} min", againPi)
-            .addAction(0, "done", donePi)
-            .build()
-        nm.notify(("rem:${def.id}").hashCode(), notif)
+            .addAction(0, againLabel, againPi)
+            .addAction(0, doneLabel, donePi)
+        if (def.isCheckin) {
+            // the day is the deadline, so the time left is drawn by the system and ticks itself
+            builder.setUsesChronometer(true).setChronometerCountDown(true)
+        }
+        nm.notify(("rem:${def.id}").hashCode(), builder.build())
     }
 
     private fun ringNow(context: Context, def: ReminderModel.Reminder, today: String, now: Long) {

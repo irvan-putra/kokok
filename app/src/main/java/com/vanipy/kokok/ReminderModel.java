@@ -40,15 +40,16 @@ public final class ReminderModel {
         public final String kind;        // timed, checkin or quota
         public final int target;         // quota only: the number to collect in the window
         public final String windowEnd;   // quota only: "yyyy-MM-dd", the deadline, phone-local
+        public final String windowStart; // quota only: "yyyy-MM-dd", where the count starts
 
         public Reminder(String id, String label, int hour, int minute,
                         Set<Integer> days, int snoozeMinutes, boolean ring) {
-            this(id, label, hour, minute, days, snoozeMinutes, ring, KIND_TIMED, 0, "");
+            this(id, label, hour, minute, days, snoozeMinutes, ring, KIND_TIMED, 0, "", "");
         }
 
         public Reminder(String id, String label, int hour, int minute,
                         Set<Integer> days, int snoozeMinutes, boolean ring,
-                        String kind, int target, String windowEnd) {
+                        String kind, int target, String windowEnd, String windowStart) {
             this.id = id;
             this.label = label;
             this.hour = hour;
@@ -59,6 +60,7 @@ public final class ReminderModel {
             this.kind = kind;
             this.target = target;
             this.windowEnd = windowEnd;
+            this.windowStart = windowStart;
         }
 
         /** A check-in's score: the run of consecutive days, not a count of them. */
@@ -79,7 +81,8 @@ public final class ReminderModel {
             return o != null && id.equals(o.id) && label.equals(o.label)
                     && hour == o.hour && minute == o.minute && days.equals(o.days)
                     && snoozeMinutes == o.snoozeMinutes && ring == o.ring
-                    && kind.equals(o.kind) && target == o.target && windowEnd.equals(o.windowEnd);
+                    && kind.equals(o.kind) && target == o.target && windowEnd.equals(o.windowEnd)
+                    && windowStart.equals(o.windowStart);
         }
     }
 
@@ -110,11 +113,15 @@ public final class ReminderModel {
         int minute = Integer.parseInt(time.substring(3, 5));
         int target = 0;
         String windowEnd = "";
+        String windowStart = "";
         if (KIND_QUOTA.equals(kind)) {
             target = o.getInt("target");
             if (target < 1) throw new JSONException("bad reminder target");
+            windowStart = o.getString("window_start");
             windowEnd = o.getString("window_end");
-            if (!windowEnd.matches("\\d{4}-\\d{2}-\\d{2}")) {
+            if (!windowStart.matches("\\d{4}-\\d{2}-\\d{2}")
+                    || !windowEnd.matches("\\d{4}-\\d{2}-\\d{2}")
+                    || windowStart.compareTo(windowEnd) > 0) {
                 throw new JSONException("bad reminder window");
             }
         }
@@ -130,7 +137,7 @@ public final class ReminderModel {
         int snooze = o.optInt("snooze", 60);
         if (snooze < 1 || snooze > 24 * 60) throw new JSONException("bad reminder snooze");
         return new Reminder(id, o.optString("label", ""), hour, minute, days,
-                snooze, o.optBoolean("ring", false), kind, target, windowEnd);
+                snooze, o.optBoolean("ring", false), kind, target, windowEnd, windowStart);
     }
 
     public static JSONObject toJson(Reminder r) {
@@ -147,6 +154,7 @@ public final class ReminderModel {
             o.put("kind", r.kind);
             if (r.isQuota()) {
                 o.put("target", r.target);
+                o.put("window_start", r.windowStart);
                 o.put("window_end", r.windowEnd);
             }
         } catch (JSONException impossible) {
@@ -172,6 +180,27 @@ public final class ReminderModel {
             c.add(Calendar.DAY_OF_YEAR, -1);
         }
         return run;
+    }
+
+    /** The instant a day ends in the phone's zone: the check-in's deadline. */
+    public static long endOfDay(long nowMillis, TimeZone tz) {
+        Calendar c = Calendar.getInstance(tz, Locale.US);
+        c.setTimeInMillis(nowMillis);
+        c.set(Calendar.HOUR_OF_DAY, 23);
+        c.set(Calendar.MINUTE, 59);
+        c.set(Calendar.SECOND, 59);
+        c.set(Calendar.MILLISECOND, 999);
+        return c.getTimeInMillis();
+    }
+
+    /** The instant a "yyyy-MM-dd" window closes in the phone's zone: the quota's deadline. */
+    public static long endOfDate(String date, TimeZone tz) {
+        String[] p = date.split("-");
+        Calendar c = Calendar.getInstance(tz, Locale.US);
+        c.clear();
+        c.set(Integer.parseInt(p[0]), Integer.parseInt(p[1]) - 1, Integer.parseInt(p[2]), 23, 59, 59);
+        c.set(Calendar.MILLISECOND, 999);
+        return c.getTimeInMillis();
     }
 
     /** The quota's score: how many days were collected inside the window, both ends included. */
