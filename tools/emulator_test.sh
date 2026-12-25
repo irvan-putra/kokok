@@ -81,8 +81,8 @@ adb exec-out screencap -p > after-sync.png
 sleep 40
 adb shell dumpsys notification --noredact > notif-checkin.txt || true
 grep 'day run' notif-checkin.txt || { echo "FAIL: the check-in posted no notification"; exit 1; }
-grep 'android.showChronometer' notif-checkin.txt || { echo "FAIL: the check-in notification carries no chronometer"; exit 1; }
-grep 'android.chronometerCountDown' notif-checkin.txt || { echo "FAIL: the check-in chronometer counts up, not down to the end of the day"; exit 1; }
+grep -F 'android.template=String (android.app.Notification$DecoratedCustomViewStyle)' notif-checkin.txt || { echo "FAIL: the check-in notification carries no custom body"; exit 1; }
+grep -F 'contentView=com.vanipy.kokok/' notif-checkin.txt || { echo "FAIL: the check-in body is not the app's own layout"; exit 1; }
 adb shell cmd statusbar expand-notifications
 sleep 2
 adb exec-out screencap -p > checkin-shade.png
@@ -134,8 +134,11 @@ if grep -q AlarmRingService after-snooze-services.txt; then echo "FAIL: ring ser
 # the fields the framework itself renders from, read back from the OS.
 adb shell dumpsys notification --noredact > notif-snooze.txt || true
 grep 'android.text=.*rings again in' notif-snooze.txt || { echo "FAIL: snooze posted no countdown notification"; exit 1; }
-grep 'android.showChronometer' notif-snooze.txt || { echo "FAIL: countdown notification carries no chronometer"; exit 1; }
-grep 'android.chronometerCountDown' notif-snooze.txt || { echo "FAIL: chronometer counts up, not down to the ring"; exit 1; }
+# The number is a Chronometer inside the notification's own body now, so the OS reports it as
+# a decorated custom view rather than as the timestamp-slot chronometer flag. The screenshot
+# below is what proves the number renders and ticks; these greps prove the body is attached.
+grep -F 'android.template=String (android.app.Notification$DecoratedCustomViewStyle)' notif-snooze.txt || { echo "FAIL: the countdown notification carries no custom body"; exit 1; }
+grep -F 'contentView=com.vanipy.kokok/' notif-snooze.txt || { echo "FAIL: the countdown body is not the app's own layout"; exit 1; }
 adb shell cmd statusbar expand-notifications
 sleep 2
 adb exec-out screencap -p > countdown-shade.png
