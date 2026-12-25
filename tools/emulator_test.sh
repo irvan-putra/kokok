@@ -133,7 +133,9 @@ if grep -q AlarmRingService after-snooze-services.txt; then echo "FAIL: ring ser
 # the chronometer flags, so nothing has to wake to keep the number moving. These are
 # the fields the framework itself renders from, read back from the OS.
 adb shell dumpsys notification --noredact > notif-snooze.txt || true
-grep 'android.text=.*rings again in' notif-snooze.txt || { echo "FAIL: snooze posted no countdown notification"; exit 1; }
+# the countdown's wording lives in the body now, so the record is identified by its channel:
+# the snoozed alarm's countdown is the only thing kokok posts on "countdown"
+grep 'channel=countdown' notif-snooze.txt || { echo "FAIL: snooze posted no countdown notification"; exit 1; }
 # The number is a Chronometer inside the notification's own body now, so the OS reports it as
 # a decorated custom view rather than as the timestamp-slot chronometer flag. The screenshot
 # below is what proves the number renders and ticks; these greps prove the body is attached.
