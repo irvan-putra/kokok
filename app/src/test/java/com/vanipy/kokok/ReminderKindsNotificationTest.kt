@@ -126,4 +126,30 @@ class ReminderKindsNotificationTest {
         assertNotNull(n)
         assertEquals("Duolingo", n!!.extras.getCharSequence(Notification.EXTRA_TITLE).toString())
     }
+
+    @Test
+    fun aSlottedCheckinCountsDownToTheSlotThatIsNext() {
+        val now = System.currentTimeMillis()
+        val def = ReminderModel.Reminder("smile", "Teeth", 8, 0, emptySet(), 60, false,
+            ReminderModel.KIND_CHECKIN, 0, "", "", 6, 240,
+            listOf("after waking", "after breakfast", "before sleep"))
+        val state = ReminderModel.State()
+
+        val first = ReminderReceiver.checkinBody(def, state, now, tz)
+        assertEquals("after waking · 0 of 6 today", first.label)
+        assertEquals("6 a day, 4h apart", first.detail)
+        assertEquals("nothing done yet: the day is the deadline",
+            ReminderModel.endOfDay(now, tz), first.deadline)
+
+        state.counts[today()] = 1
+        state.lastMillis[today()] = now
+        val cooling = ReminderReceiver.checkinBody(def, state, now, tz)
+        assertEquals("after breakfast · 1 of 6 today", cooling.label)
+        assertEquals(now + 240 * 60_000L, cooling.deadline)
+
+        state.counts[today()] = 6
+        val done = ReminderReceiver.checkinBody(def, state, now, tz)
+        assertEquals("6 of 6 today", done.label.substringAfter(" · "))
+        assertEquals(ReminderModel.endOfDay(now, tz), done.deadline)
+    }
 }

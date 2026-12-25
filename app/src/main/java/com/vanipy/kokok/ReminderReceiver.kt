@@ -99,13 +99,9 @@ class ReminderReceiver : BroadcastReceiver() {
             .addAction(0, againLabel, againPi)
             .addAction(0, doneLabel, donePi)
         if (def.isCheckin) {
-            // the day is the deadline: the label, then the time left as a big number that ticks
-            // itself, the shape he pointed at. A layout that will not build falls back to the
-            // system chronometer, so the countdown is never simply absent.
-            val label = "time left today · " +
-                ReminderModel.streak(state.doneDates, now, tz) + "-day run"
-            if (!CountdownLayout.apply(builder, context, label, "done keeps the run", deadline)) {
-                CountdownLayout.systemChronometer(builder, deadline)
+            val body = checkinBody(def, state, now, tz)
+            if (!CountdownLayout.apply(builder, context, body.label, body.detail, body.deadline)) {
+                CountdownLayout.systemChronometer(builder, body.deadline)
             }
         }
         nm.notify(("rem:${def.id}").hashCode(), builder.build())
@@ -136,5 +132,32 @@ class ReminderReceiver : BroadcastReceiver() {
 
     companion object {
         const val CHANNEL = "reminders"
+
+        /** What a check-in's body says, and what its number counts down to. */
+        class CheckinBody(val label: String, val detail: String, val deadline: Long)
+
+        /**
+         * The label and the number for a check-in. A slotted one counts down to whatever comes
+         * first: the end of the cooldown that unlocks the next slot, or the end of the day once
+         * the day's completions are used up. A plain one counts down to the end of the day.
+         */
+        fun checkinBody(def: ReminderModel.Reminder, state: ReminderModel.State, now: Long,
+                        tz: TimeZone): CheckinBody {
+            val endOfDay = ReminderModel.endOfDay(now, tz)
+            val doneToday = state.countOn(ReminderModel.dateString(now, tz))
+            val available = ReminderModel.nextAvailableMillis(def, state, now, tz)
+            val cooling = available > now && available < endOfDay
+            val slot = ReminderModel.slotName(def, state, now, tz)
+            val what = when {
+                slot.isNotEmpty() -> slot
+                cooling -> "next one"
+                else -> "time left today"
+            }
+            val score = if (def.isSlotted()) "$doneToday of ${def.perDay} today"
+            else ReminderModel.streak(state.doneDates, now, tz).toString() + "-day run"
+            val detail = if (def.isSlotted()) "${def.perDay} a day, ${def.minGapMinutes / 60}h apart"
+            else "done keeps the run"
+            return CheckinBody("$what · $score", detail, if (cooling) available else endOfDay)
+        }
     }
 }
