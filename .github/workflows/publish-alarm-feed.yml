@@ -12,7 +12,13 @@ concurrency:
   group: kokok-alarm-feed-writer
   cancel-in-progress: false
 jobs:
+  identity:
+    uses: irvan-putra/cetakan/.github/workflows/identity-guard.yml@1d87a8ae53b497a413932fe04d0e0a26a7505ef8
+    with:
+      before: ${{ github.event.before }}
+
   sign-and-publish:
+    needs: identity
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 5
