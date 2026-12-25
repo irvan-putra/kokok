@@ -235,4 +235,14 @@ class UiRenderTest {
         render(activity.findViewById(android.R.id.content), out)
         assertTrue(out.length() > 10_000)
     }
+
+    @Test
+    fun notificationBodyRendersTheBigNumber() {
+        val context = RuntimeEnvironment.getApplication()
+        val views = CountdownLayout.viewsFor(context, "time left today · 36-day run",
+            "done keeps the run", System.currentTimeMillis() + 2 * 3_600_000L + 36 * 60_000L)!!
+        val out = File("build/outputs/ui/notification-countdown.png")
+        render(views.apply(context, null), out, width = 900)
+        assertTrue(out.length() > 5_000)
+    }
 }

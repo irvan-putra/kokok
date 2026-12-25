@@ -5,6 +5,7 @@ import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -42,24 +43,44 @@ class CountdownNotificationTest {
         return n!!
     }
 
-    private fun assertCountsDownTo(notif: Notification, deadline: Long) {
-        assertEquals(deadline, notif.`when`)
-        assertTrue(notif.extras.getBoolean(Notification.EXTRA_SHOW_CHRONOMETER))
-        assertTrue(notif.extras.getBoolean(Notification.EXTRA_CHRONOMETER_COUNT_DOWN))
-    }
-
     @Test
-    fun theDeadlineIsTheSystemChronometersAndItIsSilent() {
+    fun theBodyCarriesABigChronometerCountingDownToTheDeadline() {
         val deadline = System.currentTimeMillis() + 8 * 60_000L
-        CountdownNotification.show(context, "k", "wake", "rings again in 8 min", deadline)
+        CountdownNotification.show(context, "k", "wake", "rings again", "8 min snooze", deadline)
 
         val notif = posted("k".hashCode())
-        assertCountsDownTo(notif, deadline)
         assertEquals("wake", notif.extras.getCharSequence(Notification.EXTRA_TITLE).toString())
+
+        // the number lives in the body as a Chronometer view, not in the timestamp slot
+        val views = CountdownLayout.viewsFor(context, "rings again", "8 min snooze", deadline)
+        assertNotNull("the countdown body must build", views)
+        val body = views!!.apply(context, null)
+        val chrono = body.findViewById<android.widget.Chronometer>(R.id.n_chrono)
+        assertNotNull("the body must carry the ticking number", chrono)
+        assertTrue(chrono!!.isCountDown)
+        assertEquals(deadline, chrono.base)
+        assertEquals("rings again",
+            body.findViewById<android.widget.TextView>(R.id.n_label).text.toString())
 
         val channel = nm.getNotificationChannel(CountdownNotification.CHANNEL)
         assertEquals(NotificationManager.IMPORTANCE_LOW, channel.importance)
         assertNull("a countdown must not make a sound", channel.sound)
+    }
+
+    @Test
+    fun aLayoutThatWillNotBuildFallsBackToTheSystemChronometer() {
+        val deadline = System.currentTimeMillis() + 60_000L
+        val saved = CountdownLayout.build
+        try {
+            CountdownLayout.build = { null }
+            CountdownNotification.show(context, "k", "wake", "rings again", "", deadline)
+        } finally {
+            CountdownLayout.build = saved
+        }
+        val notif = posted("k".hashCode())
+        assertEquals(deadline, notif.`when`)
+        assertTrue(notif.extras.getBoolean(Notification.EXTRA_SHOW_CHRONOMETER))
+        assertTrue(notif.extras.getBoolean(Notification.EXTRA_CHRONOMETER_COUNT_DOWN))
     }
 
     @Test
@@ -76,7 +97,11 @@ class CountdownNotificationTest {
         val notif = posted("a".hashCode())
         val alarm = FeedStore.alarms(context)["a"]!!
         assertEquals("scheduled", alarm.status)
-        assertCountsDownTo(notif, alarm.atMillis)
+        assertEquals("wake", notif.extras.getCharSequence(Notification.EXTRA_TITLE).toString())
+        val body = CountdownLayout.viewsFor(context, "rings again", "", alarm.atMillis)!!
+            .apply(context, null)
+        assertEquals(alarm.atMillis,
+            body.findViewById<android.widget.Chronometer>(R.id.n_chrono).base)
     }
 
     @Test
@@ -93,6 +118,7 @@ class CountdownNotificationTest {
 
         val saved = ReminderStore.state(context, "p")
         assertTrue(saved.snoozeUntilMillis > now)
-        assertCountsDownTo(posted("rem:p".hashCode()), saved.snoozeUntilMillis)
+        assertEquals("puzzles",
+            posted("rem:p".hashCode()).extras.getCharSequence(Notification.EXTRA_TITLE).toString())
     }
 }

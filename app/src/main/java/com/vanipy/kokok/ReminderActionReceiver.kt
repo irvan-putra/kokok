@@ -36,7 +36,7 @@ class ReminderActionReceiver : BroadcastReceiver() {
                     else "rings again in ${def.snoozeMinutes} min"
                     CountdownNotification.show(context, "rem:$id",
                         def.label.ifEmpty { if (def.isCheckin) "check-in" else "reminder" },
-                        againText, state.snoozeUntilMillis)
+                        againText, "tap to open kokok", state.snoozeUntilMillis)
                 }
             }
             else -> return

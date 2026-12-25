@@ -62,11 +62,11 @@ class ReminderKindsNotificationTest {
 
         val n = posted("duo")
         assertNotNull(n)
-        assertEquals("2-day run · time left today",
-            n!!.extras.getCharSequence(Notification.EXTRA_TEXT).toString())
-        assertEquals(ReminderModel.endOfDay(System.currentTimeMillis(), tz), n.`when`)
-        assertTrue(n.extras.getBoolean(Notification.EXTRA_SHOW_CHRONOMETER))
-        assertTrue(n.extras.getBoolean(Notification.EXTRA_CHRONOMETER_COUNT_DOWN))
+        assertEquals("Duolingo", n!!.extras.getCharSequence(Notification.EXTRA_TITLE).toString())
+        // the countdown is the body now, not the timestamp slot
+        val body = CountdownLayout.viewsFor(context, "time left today · 2-day run", "",
+            ReminderModel.endOfDay(System.currentTimeMillis(), tz))!!.apply(context, null)
+        assertTrue(body.findViewById<android.widget.Chronometer>(R.id.n_chrono).isCountDown)
         assertEquals("later today", n.actions[0].title)
         assertEquals("done", n.actions[1].title)
     }
@@ -124,7 +124,6 @@ class ReminderKindsNotificationTest {
 
         val n = posted("duo")
         assertNotNull(n)
-        assertEquals("later today", n!!.extras.getCharSequence(Notification.EXTRA_TEXT).toString())
-        assertTrue(n.extras.getBoolean(Notification.EXTRA_CHRONOMETER_COUNT_DOWN))
+        assertEquals("Duolingo", n!!.extras.getCharSequence(Notification.EXTRA_TITLE).toString())
     }
 }

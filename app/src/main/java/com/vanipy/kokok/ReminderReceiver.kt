@@ -99,8 +99,14 @@ class ReminderReceiver : BroadcastReceiver() {
             .addAction(0, againLabel, againPi)
             .addAction(0, doneLabel, donePi)
         if (def.isCheckin) {
-            // the day is the deadline, so the time left is drawn by the system and ticks itself
-            builder.setUsesChronometer(true).setChronometerCountDown(true)
+            // the day is the deadline: the label, then the time left as a big number that ticks
+            // itself, the shape he pointed at. A layout that will not build falls back to the
+            // system chronometer, so the countdown is never simply absent.
+            val label = "time left today · " +
+                ReminderModel.streak(state.doneDates, now, tz) + "-day run"
+            if (!CountdownLayout.apply(builder, context, label, "done keeps the run", deadline)) {
+                CountdownLayout.systemChronometer(builder, deadline)
+            }
         }
         nm.notify(("rem:${def.id}").hashCode(), builder.build())
     }
