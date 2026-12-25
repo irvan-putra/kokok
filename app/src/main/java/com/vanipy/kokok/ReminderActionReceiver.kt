@@ -30,6 +30,11 @@ class ReminderActionReceiver : BroadcastReceiver() {
                 // only an occurrence still awaiting the user can come back
                 if (state.awaitingDate == today) {
                     state.snoozeUntilMillis = now + def.snoozeMinutes * 60_000L
+                    // replaces the fired notification with the same reminder counting
+                    // down to the next fire, the way a puzzle app shows its deadline
+                    CountdownNotification.show(context, "rem:$id",
+                        def.label.ifEmpty { "reminder" },
+                        "rings again in ${def.snoozeMinutes} min", state.snoozeUntilMillis)
                 }
             }
             else -> return
