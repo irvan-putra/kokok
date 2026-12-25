@@ -22,8 +22,13 @@ NOW=$(python3 -c 'import time; print(int(time.time()*1000))')
 python3 - "$NOW" <<'PYFEED'
 import json, sys
 now = int(sys.argv[1])
-feed1 = {"v":1,"rev":1,"updated":"ci","tz":"UTC","alarms":[{"id":"ci-feed-1","label":"ci feed alarm","atMillis":now+300000,"snooze":1}]}
-feed2 = {"v":1,"rev":2,"updated":"ci","tz":"UTC","alarms":[]}
+import time as _t
+# a check-in, two minutes out, so the run sees it arrive and can read its deadline back
+# from the OS. It stays in rev 2 as well: a reminder absent from the feed is removed.
+due = _t.strftime("%H:%M", _t.gmtime((now + 120000) / 1000))
+checkin = {"id":"ci-checkin","label":"ci check-in","kind":"checkin","time":due}
+feed1 = {"v":1,"rev":1,"updated":"ci","tz":"UTC","alarms":[{"id":"ci-feed-1","label":"ci feed alarm","atMillis":now+300000,"snooze":1}],"reminders":[checkin]}
+feed2 = {"v":1,"rev":2,"updated":"ci","tz":"UTC","alarms":[],"reminders":[checkin]}
 json.dump(feed1, open('feed1.json','w'))
 json.dump(feed2, open('feed2.json','w'))
 PYFEED
@@ -129,6 +134,17 @@ tap_ring_action "dismiss"
 sleep 3
 adb shell dumpsys activity services com.vanipy.kokok > after-dismiss-services.txt || true
 if grep -q AlarmRingService after-dismiss-services.txt; then echo "FAIL: ring service still running after dismiss"; exit 1; else echo "dismiss stopped the ring service"; fi
+
+# --- a check-in carries the end of today, and the system counts it down ---
+# Same read-back as the snoozed alarm: the OS's own view of the notification, not ours.
+adb shell dumpsys notification --noredact > notif-checkin.txt || true
+grep 'day run' notif-checkin.txt || { echo "FAIL: the check-in posted no notification"; exit 1; }
+grep 'android.showChronometer' notif-checkin.txt || { echo "FAIL: the check-in notification carries no chronometer"; exit 1; }
+grep 'android.chronometerCountDown' notif-checkin.txt || { echo "FAIL: the check-in chronometer counts up, not down to the end of the day"; exit 1; }
+adb shell cmd statusbar expand-notifications
+sleep 2
+adb exec-out screencap -p > checkin-shade.png
+adb shell cmd statusbar collapse
 
 # collapse the shade left open by the ring-action taps so the app is captured
 adb shell cmd statusbar collapse
