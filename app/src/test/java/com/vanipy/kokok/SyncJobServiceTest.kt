@@ -1,0 +1,75 @@
+package com.vanipy.kokok
+
+import android.app.job.TestJobParameters
+import android.os.UserManager
+import com.vanipy.kokok.FeedStore.appKeyset
+import com.vanipy.kokok.FeedStore.feedUrl
+import com.vanipy.kokok.FeedStore.lastSyncStatus
+import com.vanipy.kokok.FeedStore.verifyKeyset
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowJobService
+
+/**
+ * The sync job as JobScheduler runs it: it refuses while the phone is locked, does nothing without a
+ * pairing, and asks to be rescheduled rather than pretending when the fetch fails.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
+class SyncJobServiceTest {
+
+    private val context get() = RuntimeEnvironment.getApplication()
+    private val userManager get() = shadowOf(context.getSystemService(UserManager::class.java))
+
+    @Before
+    fun reset() {
+        userManager.setUserUnlocked(true)
+        context.getSharedPreferences("feed", android.content.Context.MODE_PRIVATE).edit().clear().commit()
+        FeedStore.saveAlarms(context, emptyMap())
+    }
+
+    private fun service() = Robolectric.buildService(SyncJobService::class.java).create()
+
+    @Test
+    fun aLockedPhoneIsNotSyncedAtAll() {
+        userManager.setUserUnlocked(false)
+        val built = service()
+        assertFalse(built.get().onStartJob(TestJobParameters(41)))
+        built.destroy()
+    }
+
+    @Test
+    fun withoutAPairingTheJobFinishesWithoutDoingAnything() {
+        val built = service()
+        assertTrue(built.get().onStartJob(TestJobParameters(41)))
+        Thread.sleep(400)
+        assertTrue((shadowOf(built.get()) as ShadowJobService).isJobFinished)
+        built.destroy()
+    }
+
+    @Test
+    fun aFailedFetchAsksToBeRescheduledAndSaysSo() {
+        with(FeedStore) {
+            context.appKeyset = TestTlsServer.fixture("app-priv.json")
+            context.verifyKeyset = TestTlsServer.fixture("sign-pub.json")
+            context.feedUrl = "https://127.0.0.1:1/feed" // nothing listens there
+        }
+        val built = service()
+        assertTrue(built.get().onStartJob(TestJobParameters(41)))
+        Thread.sleep(900)
+        val shadow = shadowOf(built.get()) as ShadowJobService
+        assertTrue(shadow.isJobFinished)
+        assertTrue(shadow.isRescheduleNeeded)
+        assertTrue(context.lastSyncStatus.startsWith("sync failed"))
+        assertTrue(built.get().onStopJob(TestJobParameters(41)))
+        built.destroy()
+    }
+}

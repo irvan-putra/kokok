@@ -18,8 +18,12 @@ object UpdateChecker {
 
     data class Update(val version: String, val apkUrl: String)
 
-    fun check(currentVersion: String): Update? {
-        val conn = URL(RELEASES_API).openConnection() as HttpURLConnection
+    /**
+     * [releasesUrl] exists so a test can point this at a local server. Its default is the address
+     * the app actually uses, so a shipped build behaves exactly as before.
+     */
+    fun check(currentVersion: String, releasesUrl: String = RELEASES_API): Update? {
+        val conn = URL(releasesUrl).openConnection() as HttpURLConnection
         conn.instanceFollowRedirects = false
         conn.connectTimeout = 10_000
         conn.readTimeout = 10_000
