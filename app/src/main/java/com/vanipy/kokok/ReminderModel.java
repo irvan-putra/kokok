@@ -10,13 +10,24 @@ import org.json.JSONException;
 import org.json.JSONObject;
 
 /**
- * Recurring reminders: defined by the feed, fired on-device at a local
- * wall-clock time. A reminder occurrence is id + local date, the same rule
- * repeating alarms already use. "done" ends today's occurrence; "again"
- * re-fires it after the reminder's snooze minutes.
+ * Recurring reminders: defined by the feed, fired on-device once a local day.
+ * A reminder occurrence is id + local date, the same rule repeating alarms use.
+ *
+ * Three kinds share that machinery because they are the same object with a different score:
+ * - timed: fires at its wall-clock time. "done" ends today's occurrence, "again" re-fires it
+ *   after the reminder's snooze minutes.
+ * - checkin: no appointment, once a day. The score is the streak - consecutive days done -
+ *   and a missed day resets it. Its deadline is the end of the day, not an hour.
+ * - quota: accumulate a number inside a window, gaps cost nothing (six stamps in three months).
+ *   Its deadline is the window's end, and its score is the count so far.
+ * The streak and the count are both read out of the same done dates, so no new state is stored.
  */
 public final class ReminderModel {
     private ReminderModel() {}
+
+    public static final String KIND_TIMED = "timed";
+    public static final String KIND_CHECKIN = "checkin";
+    public static final String KIND_QUOTA = "quota";
 
     public static final class Reminder {
         public final String id;
@@ -26,9 +37,18 @@ public final class ReminderModel {
         public final Set<Integer> days;  // ISO weekday 1=Mon..7=Sun; empty = every day
         public final int snoozeMinutes;  // the "again" interval
         public final boolean ring;       // false: heads-up notification; true: full ringer
+        public final String kind;        // timed, checkin or quota
+        public final int target;         // quota only: the number to collect in the window
+        public final String windowEnd;   // quota only: "yyyy-MM-dd", the deadline, phone-local
 
         public Reminder(String id, String label, int hour, int minute,
                         Set<Integer> days, int snoozeMinutes, boolean ring) {
+            this(id, label, hour, minute, days, snoozeMinutes, ring, KIND_TIMED, 0, "");
+        }
+
+        public Reminder(String id, String label, int hour, int minute,
+                        Set<Integer> days, int snoozeMinutes, boolean ring,
+                        String kind, int target, String windowEnd) {
             this.id = id;
             this.label = label;
             this.hour = hour;
@@ -36,6 +56,19 @@ public final class ReminderModel {
             this.days = days;
             this.snoozeMinutes = snoozeMinutes;
             this.ring = ring;
+            this.kind = kind;
+            this.target = target;
+            this.windowEnd = windowEnd;
+        }
+
+        /** A check-in's score: the run of consecutive days, not a count of them. */
+        public boolean isCheckin() {
+            return KIND_CHECKIN.equals(kind);
+        }
+
+        /** A quota's score: how many of the target were collected inside the window. */
+        public boolean isQuota() {
+            return KIND_QUOTA.equals(kind);
         }
 
         public String timeString() {
@@ -45,7 +78,8 @@ public final class ReminderModel {
         public boolean sameAs(Reminder o) {
             return o != null && id.equals(o.id) && label.equals(o.label)
                     && hour == o.hour && minute == o.minute && days.equals(o.days)
-                    && snoozeMinutes == o.snoozeMinutes && ring == o.ring;
+                    && snoozeMinutes == o.snoozeMinutes && ring == o.ring
+                    && kind.equals(o.kind) && target == o.target && windowEnd.equals(o.windowEnd);
         }
     }
 
@@ -60,12 +94,30 @@ public final class ReminderModel {
     public static Reminder parseReminder(JSONObject o) throws JSONException {
         String id = o.getString("id");
         if (id.isEmpty() || id.indexOf('@') >= 0) throw new JSONException("bad reminder id");
-        String time = o.getString("time");
+        String kind = o.optString("kind", KIND_TIMED);
+        // fail closed: a kind this build does not know is refused, never quietly read as timed,
+        // because a typo in the feed would otherwise turn a check-in into an alarm
+        if (!KIND_TIMED.equals(kind) && !KIND_CHECKIN.equals(kind) && !KIND_QUOTA.equals(kind)) {
+            throw new JSONException("bad reminder kind");
+        }
+        // a check-in and a quota have no appointment. They still arrive once a day, and the feed
+        // may say when; "time" is that delivery hour for every kind and is never shown as a time.
+        String time = o.has("time") ? o.getString("time") : "08:00";
         if (!time.matches("([01]\\d|2[0-3]):[0-5]\\d")) {
             throw new JSONException("bad reminder time");
         }
         int hour = Integer.parseInt(time.substring(0, 2));
         int minute = Integer.parseInt(time.substring(3, 5));
+        int target = 0;
+        String windowEnd = "";
+        if (KIND_QUOTA.equals(kind)) {
+            target = o.getInt("target");
+            if (target < 1) throw new JSONException("bad reminder target");
+            windowEnd = o.getString("window_end");
+            if (!windowEnd.matches("\\d{4}-\\d{2}-\\d{2}")) {
+                throw new JSONException("bad reminder window");
+            }
+        }
         Set<Integer> days = new HashSet<>();
         JSONArray d = o.optJSONArray("days");
         if (d != null) {
@@ -78,7 +130,7 @@ public final class ReminderModel {
         int snooze = o.optInt("snooze", 60);
         if (snooze < 1 || snooze > 24 * 60) throw new JSONException("bad reminder snooze");
         return new Reminder(id, o.optString("label", ""), hour, minute, days,
-                snooze, o.optBoolean("ring", false));
+                snooze, o.optBoolean("ring", false), kind, target, windowEnd);
     }
 
     public static JSONObject toJson(Reminder r) {
@@ -92,10 +144,43 @@ public final class ReminderModel {
             o.put("days", d);
             o.put("snooze", r.snoozeMinutes);
             o.put("ring", r.ring);
+            o.put("kind", r.kind);
+            if (r.isQuota()) {
+                o.put("target", r.target);
+                o.put("window_end", r.windowEnd);
+            }
         } catch (JSONException impossible) {
             throw new IllegalStateException(impossible);
         }
         return o;
+    }
+
+    /**
+     * The check-in's score: how many days in a row are done, counting back from today. A day not
+     * done yet leaves yesterday's run standing, because the day is not over; a missed day ends it.
+     */
+    public static int streak(Set<String> doneDates, long nowMillis, TimeZone tz) {
+        Calendar c = Calendar.getInstance(tz, Locale.US);
+        c.setTimeInMillis(nowMillis);
+        if (!doneDates.contains(dateString(c))) {
+            c.add(Calendar.DAY_OF_YEAR, -1);
+            if (!doneDates.contains(dateString(c))) return 0;
+        }
+        int run = 0;
+        while (doneDates.contains(dateString(c))) {
+            run++;
+            c.add(Calendar.DAY_OF_YEAR, -1);
+        }
+        return run;
+    }
+
+    /** The quota's score: how many days were collected inside the window, both ends included. */
+    public static int quotaCount(Set<String> doneDates, String windowStart, String windowEnd) {
+        int n = 0;
+        for (String d : doneDates) {
+            if (d.compareTo(windowStart) >= 0 && d.compareTo(windowEnd) <= 0) n++;
+        }
+        return n;
     }
 
     public static String dateString(long millis, TimeZone tz) {
