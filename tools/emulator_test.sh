@@ -25,7 +25,7 @@ now = int(sys.argv[1])
 import time as _t
 # a check-in, two minutes out, so the run sees it arrive and can read its deadline back
 # from the OS. It stays in rev 2 as well: a reminder absent from the feed is removed.
-due = _t.strftime("%H:%M", _t.gmtime((now + 120000) / 1000))
+due = _t.strftime("%H:%M", _t.gmtime((now + 45000) / 1000))
 checkin = {"id":"ci-checkin","label":"ci check-in","kind":"checkin","time":due}
 feed1 = {"v":1,"rev":1,"updated":"ci","tz":"UTC","alarms":[{"id":"ci-feed-1","label":"ci feed alarm","atMillis":now+300000,"snooze":1}],"reminders":[checkin]}
 feed2 = {"v":1,"rev":2,"updated":"ci","tz":"UTC","alarms":[],"reminders":[checkin]}
@@ -72,6 +72,20 @@ adb shell dumpsys alarm > full-feed-scheduled.txt
 grep -q 'tag=\*walarm\*:com.vanipy.kokok.RING' full-feed-scheduled.txt || { echo "FAIL: no exact ring alarm after authenticated feed"; exit 1; }
 adb shell dumpsys alarm | grep -B1 -A3 'ci-feed-1\|com.vanipy.kokok' > feed-scheduled.txt || true
 adb exec-out screencap -p > after-sync.png
+
+# --- a check-in carries the end of today, and the system counts it down ---
+# Read before the alarm flow, because a second notification in the shade changes what the
+# ring-action taps can find; rev 2 below removes the reminder and its notification.
+sleep 40
+adb shell dumpsys notification --noredact > notif-checkin.txt || true
+grep 'day run' notif-checkin.txt || { echo "FAIL: the check-in posted no notification"; exit 1; }
+grep 'android.showChronometer' notif-checkin.txt || { echo "FAIL: the check-in notification carries no chronometer"; exit 1; }
+grep 'android.chronometerCountDown' notif-checkin.txt || { echo "FAIL: the check-in chronometer counts up, not down to the end of the day"; exit 1; }
+adb shell cmd statusbar expand-notifications
+sleep 2
+adb exec-out screencap -p > checkin-shade.png
+adb shell cmd statusbar collapse
+sleep 1
 
 # --- rev 2 without the alarm: absence cancellation at OS level ---
 cp feed/envelope2.json feed/live.json
@@ -134,17 +148,6 @@ tap_ring_action "dismiss"
 sleep 3
 adb shell dumpsys activity services com.vanipy.kokok > after-dismiss-services.txt || true
 if grep -q AlarmRingService after-dismiss-services.txt; then echo "FAIL: ring service still running after dismiss"; exit 1; else echo "dismiss stopped the ring service"; fi
-
-# --- a check-in carries the end of today, and the system counts it down ---
-# Same read-back as the snoozed alarm: the OS's own view of the notification, not ours.
-adb shell dumpsys notification --noredact > notif-checkin.txt || true
-grep 'day run' notif-checkin.txt || { echo "FAIL: the check-in posted no notification"; exit 1; }
-grep 'android.showChronometer' notif-checkin.txt || { echo "FAIL: the check-in notification carries no chronometer"; exit 1; }
-grep 'android.chronometerCountDown' notif-checkin.txt || { echo "FAIL: the check-in chronometer counts up, not down to the end of the day"; exit 1; }
-adb shell cmd statusbar expand-notifications
-sleep 2
-adb exec-out screencap -p > checkin-shade.png
-adb shell cmd statusbar collapse
 
 # collapse the shade left open by the ring-action taps so the app is captured
 adb shell cmd statusbar collapse
