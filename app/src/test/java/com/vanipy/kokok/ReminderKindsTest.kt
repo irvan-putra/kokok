@@ -148,4 +148,79 @@ class ReminderKindsTest {
         // ends are included, everything outside the window is not
         assertEquals(3, ReminderModel.quotaCount(done, "2026-10-01", "2027-03-01"))
     }
+
+    @Test
+    fun aSlottedCheckinIsACheckinWithACountLimitAndACooldown() {
+        // Pokemon Smile's shape: six a day, four hours apart, each named for what it sits beside
+        val r = parse("""{"id":"smile","label":"Teeth","kind":"checkin","per_day":6,
+            "min_gap_minutes":240,"slots":["after waking","after breakfast","after lunch",
+            "after afternoon tea","after dinner","before sleep"]}""")
+        assertTrue(r.isCheckin)
+        assertTrue(r.isSlotted)
+        assertEquals(6, r.perDay)
+        assertEquals(240, r.minGapMinutes)
+        assertEquals("after waking", r.slots[0])
+        // still a check-in, not a fourth kind: the streak still counts the day
+        assertEquals(ReminderModel.KIND_CHECKIN, r.kind)
+    }
+
+    @Test
+    fun aPlainCheckinAllowsOneCompletionADayAndNoCooldown() {
+        val r = parse("""{"id":"duo","label":"Duolingo","kind":"checkin"}""")
+        assertEquals(1, r.perDay)
+        assertEquals(0, r.minGapMinutes)
+        assertTrue(r.slots.isEmpty())
+        assertFalse(r.isSlotted)
+    }
+
+    @Test
+    fun aCheckinRefusesNonsenseSettings() {
+        for (bad in listOf(
+            """{"id":"c","kind":"checkin","per_day":0}""",
+            """{"id":"c","kind":"checkin","per_day":25}""",
+            """{"id":"c","kind":"checkin","min_gap_minutes":-1}""",
+            """{"id":"c","kind":"checkin","min_gap_minutes":1441}""",
+            """{"id":"c","kind":"checkin","per_day":1,"slots":["a","b"]}""",
+        )) {
+            try {
+                parse(bad)
+                fail("accepted a check-in with unusable settings: " + bad)
+            } catch (expected: JSONException) {
+            }
+        }
+    }
+
+    @Test
+    fun theCooldownDecidesWhenTheNextCompletionIsAvailable() {
+        val def = parse("""{"id":"smile","label":"Teeth","kind":"checkin","per_day":6,
+            "min_gap_minutes":240,"slots":["after waking","after breakfast"]}""")
+        val now = at(2026, 12, 25, 9, 0)
+        val state = ReminderModel.State()
+        assertEquals("nothing done yet: available now", 0L,
+            ReminderModel.nextAvailableMillis(def, state, now, utc))
+
+        state.counts["2026-12-25"] = 1
+        state.lastMillis["2026-12-25"] = now
+        assertEquals(at(2026, 12, 25, 13, 0),
+            ReminderModel.nextAvailableMillis(def, state, now, utc))
+
+        state.counts["2026-12-25"] = 6
+        assertEquals(ReminderModel.endOfDay(now, utc),
+            ReminderModel.nextAvailableMillis(def, state, now, utc))
+    }
+
+    @Test
+    fun theNextSlotIsTheOneAfterTheCompletionsAlreadyDone() {
+        val def = parse("""{"id":"smile","label":"Teeth","kind":"checkin","per_day":3,
+            "slots":["after waking","after lunch","before sleep"]}""")
+        val now = at(2026, 12, 25, 9, 0)
+        val state = ReminderModel.State()
+        assertEquals("after waking", ReminderModel.slotName(def, state, now, utc))
+        state.counts["2026-12-25"] = 2
+        assertEquals("before sleep", ReminderModel.slotName(def, state, now, utc))
+        state.counts["2026-12-25"] = 3
+        assertEquals("", ReminderModel.slotName(def, state, now, utc))
+        assertEquals("", ReminderModel.slotName(parse("""{"id":"d","kind":"checkin"}"""),
+            ReminderModel.State(), now, utc))
+    }
 }

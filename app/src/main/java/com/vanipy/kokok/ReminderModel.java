@@ -1,7 +1,9 @@
 package com.vanipy.kokok;
 
+import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 import java.util.TimeZone;
@@ -41,15 +43,27 @@ public final class ReminderModel {
         public final int target;         // quota only: the number to collect in the window
         public final String windowEnd;   // quota only: "yyyy-MM-dd", the deadline, phone-local
         public final String windowStart; // quota only: "yyyy-MM-dd", where the count starts
+        public final int perDay;         // checkin only: how many completions a day allows
+        public final int minGapMinutes;  // checkin only: the cooldown between two of them
+        public final List<String> slots; // checkin only: what each completion sits beside
 
         public Reminder(String id, String label, int hour, int minute,
                         Set<Integer> days, int snoozeMinutes, boolean ring) {
-            this(id, label, hour, minute, days, snoozeMinutes, ring, KIND_TIMED, 0, "", "");
+            this(id, label, hour, minute, days, snoozeMinutes, ring, KIND_TIMED, 0, "", "", 1, 0,
+                    java.util.Collections.<String>emptyList());
         }
 
         public Reminder(String id, String label, int hour, int minute,
                         Set<Integer> days, int snoozeMinutes, boolean ring,
                         String kind, int target, String windowEnd, String windowStart) {
+            this(id, label, hour, minute, days, snoozeMinutes, ring, kind, target, windowEnd,
+                    windowStart, 1, 0, java.util.Collections.<String>emptyList());
+        }
+
+        public Reminder(String id, String label, int hour, int minute,
+                        Set<Integer> days, int snoozeMinutes, boolean ring,
+                        String kind, int target, String windowEnd, String windowStart,
+                        int perDay, int minGapMinutes, List<String> slots) {
             this.id = id;
             this.label = label;
             this.hour = hour;
@@ -61,6 +75,14 @@ public final class ReminderModel {
             this.target = target;
             this.windowEnd = windowEnd;
             this.windowStart = windowStart;
+            this.perDay = perDay;
+            this.minGapMinutes = minGapMinutes;
+            this.slots = slots;
+        }
+
+        /** True when a check-in allows more than one completion in a day. */
+        public boolean isSlotted() {
+            return isCheckin() && perDay > 1;
         }
 
         /** A check-in's score: the run of consecutive days, not a count of them. */
@@ -82,15 +104,27 @@ public final class ReminderModel {
                     && hour == o.hour && minute == o.minute && days.equals(o.days)
                     && snoozeMinutes == o.snoozeMinutes && ring == o.ring
                     && kind.equals(o.kind) && target == o.target && windowEnd.equals(o.windowEnd)
-                    && windowStart.equals(o.windowStart);
+                    && windowStart.equals(o.windowStart) && perDay == o.perDay
+                    && minGapMinutes == o.minGapMinutes && slots.equals(o.slots);
         }
     }
 
     /** Per-reminder mutable on-device state. */
     public static final class State {
         public final Set<String> doneDates = new HashSet<>(); // yyyy-MM-dd, phone-local
+        // a check-in may be done more than once a day, so the day keeps a count and the
+        // instant of the last completion (the cooldown runs from it)
+        public final java.util.Map<String, Integer> counts = new java.util.HashMap<>();
+        public final java.util.Map<String, Long> lastMillis = new java.util.HashMap<>();
         public String awaitingDate = "";   // occurrence posted, waiting for the user
         public long snoozeUntilMillis = 0; // pending "again" fire for awaitingDate
+
+        /** Completions recorded on a date. A date in doneDates without a count means one. */
+        public int countOn(String date) {
+            Integer n = counts.get(date);
+            if (n != null) return n;
+            return doneDates.contains(date) ? 1 : 0;
+        }
     }
 
     /** Parses one feed reminder; any invalid field rejects the whole feed. */
@@ -114,6 +148,9 @@ public final class ReminderModel {
         int target = 0;
         String windowEnd = "";
         String windowStart = "";
+        int perDay = 1;
+        int minGap = 0;
+        List<String> slots = new ArrayList<>();
         if (KIND_QUOTA.equals(kind)) {
             target = o.getInt("target");
             if (target < 1) throw new JSONException("bad reminder target");
@@ -134,10 +171,22 @@ public final class ReminderModel {
                 days.add(day);
             }
         }
+        if (KIND_CHECKIN.equals(kind)) {
+            perDay = o.optInt("per_day", 1);
+            if (perDay < 1 || perDay > 24) throw new JSONException("bad reminder per_day");
+            minGap = o.optInt("min_gap_minutes", 0);
+            if (minGap < 0 || minGap > 24 * 60) throw new JSONException("bad reminder gap");
+            JSONArray sl = o.optJSONArray("slots");
+            if (sl != null) {
+                if (sl.length() > perDay) throw new JSONException("more slots than per_day");
+                for (int i = 0; i < sl.length(); i++) slots.add(sl.getString(i));
+            }
+        }
         int snooze = o.optInt("snooze", 60);
         if (snooze < 1 || snooze > 24 * 60) throw new JSONException("bad reminder snooze");
         return new Reminder(id, o.optString("label", ""), hour, minute, days,
-                snooze, o.optBoolean("ring", false), kind, target, windowEnd, windowStart);
+                snooze, o.optBoolean("ring", false), kind, target, windowEnd, windowStart,
+                perDay, minGap, slots);
     }
 
     public static JSONObject toJson(Reminder r) {
@@ -152,6 +201,13 @@ public final class ReminderModel {
             o.put("snooze", r.snoozeMinutes);
             o.put("ring", r.ring);
             o.put("kind", r.kind);
+            if (r.isCheckin() && (r.perDay > 1 || r.minGapMinutes > 0 || !r.slots.isEmpty())) {
+                o.put("per_day", r.perDay);
+                o.put("min_gap_minutes", r.minGapMinutes);
+                JSONArray sl = new JSONArray();
+                for (String name : r.slots) sl.put(name);
+                o.put("slots", sl);
+            }
             if (r.isQuota()) {
                 o.put("target", r.target);
                 o.put("window_start", r.windowStart);
@@ -180,6 +236,27 @@ public final class ReminderModel {
             c.add(Calendar.DAY_OF_YEAR, -1);
         }
         return run;
+    }
+
+    /**
+     * When the next completion of a check-in becomes available, or 0 when it is available now.
+     * A day that has used its completions is done until tomorrow, which reads as the end of
+     * the day: the cooldown can never make a slot available after the day it belongs to.
+     */
+    public static long nextAvailableMillis(Reminder def, State state, long nowMillis, TimeZone tz) {
+        String today = dateString(nowMillis, tz);
+        if (state.countOn(today) >= def.perDay) return endOfDay(nowMillis, tz);
+        Long last = state.lastMillis.get(today);
+        if (last == null) return 0;
+        long next = last + def.minGapMinutes * 60_000L;
+        return next > nowMillis ? next : 0;
+    }
+
+    /** The slot a check-in is on now, or "" when it has none named. */
+    public static String slotName(Reminder def, State state, long nowMillis, TimeZone tz) {
+        if (def.slots.isEmpty()) return "";
+        int done = state.countOn(dateString(nowMillis, tz));
+        return done < def.slots.size() ? def.slots.get(done) : "";
     }
 
     /** The instant a day ends in the phone's zone: the check-in's deadline. */

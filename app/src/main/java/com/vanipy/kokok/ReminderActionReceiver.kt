@@ -21,7 +21,14 @@ class ReminderActionReceiver : BroadcastReceiver() {
         val state = ReminderStore.state(context, id)
         when (intent.action) {
             ACTION_DONE -> {
-                if (state.awaitingDate.isNotEmpty()) state.doneDates.add(state.awaitingDate)
+                if (state.awaitingDate.isNotEmpty()) {
+                    val day = state.awaitingDate
+                    // count it before marking the day, so the first completion of the day is
+                    // 1 and not 2; the instant is what the cooldown runs from
+                    state.counts[day] = state.countOn(day) + 1
+                    state.lastMillis[day] = now
+                    state.doneDates.add(day)
+                }
                 state.awaitingDate = ""
                 state.snoozeUntilMillis = 0
             }
