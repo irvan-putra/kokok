@@ -42,6 +42,12 @@ object ReminderStore {
         if (done != null) for (i in 0 until done.length()) s.doneDates.add(done.getString(i))
         s.awaitingDate = obj.optString("awaiting", "")
         s.snoozeUntilMillis = obj.optLong("snoozeUntil", 0)
+        // a check-in may be done more than once a day: the count and the last completion
+        // are what the cooldown and the next slot are read from
+        val counts = obj.optJSONObject("counts")
+        if (counts != null) for (day in counts.keys()) s.counts[day] = counts.optInt(day, 0)
+        val last = obj.optJSONObject("last")
+        if (last != null) for (day in last.keys()) s.lastMillis[day] = last.optLong(day, 0)
         return s
     }
 
@@ -53,6 +59,12 @@ object ReminderStore {
         obj.put("done", done)
         obj.put("awaiting", state.awaitingDate)
         obj.put("snoozeUntil", state.snoozeUntilMillis)
+        val counts = JSONObject()
+        for ((day, n) in state.counts) counts.put(day, n)
+        obj.put("counts", counts)
+        val last = JSONObject()
+        for ((day, at) in state.lastMillis) last.put(day, at)
+        obj.put("last", last)
         states.put(id, obj)
         prefs(context).edit().putString("states", states.toString()).apply()
     }

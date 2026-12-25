@@ -1,0 +1,38 @@
+name: Local checks
+
+# The same command an agent runs before a commit, run here as well: mise installs
+# the pinned tools from mise.toml, hk runs the steps in hk.pkl over the repository.
+# Nothing in this job is written twice, so the local verdict and this one cannot
+# drift apart.
+on:
+  push:
+    branches: [main, "pilot/**"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  local:
+    runs-on: ubuntu-latest
+    steps:
+      # On a pull_request run the default checkout is refs/pull/N/merge, GitHub's synthetic
+      # merge commit. Its committer is GitHub, not the maintainer, and ci/local-checks.sh
+      # identity checks the tip commit, so the check failed on every pull request for a
+      # commit nobody here wrote. Check out the pull request's own head instead.
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.ref }}
+          fetch-depth: 0
+      - uses: jdx/mise-action@v3
+      - name: hk run check
+        env:
+          # The commits this run is about: the pushed range on a push, the pull request's own
+          # head on a pull request. ci/local-checks.sh fails when it cannot tell which, rather
+          # than checking nothing and passing.
+          CHECKS_BASE: ${{ github.event.before }}
+          CHECKS_HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          . ci/git-identity.sh
+          hk run check

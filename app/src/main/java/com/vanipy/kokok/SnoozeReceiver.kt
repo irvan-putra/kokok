@@ -20,5 +20,9 @@ class SnoozeReceiver : BroadcastReceiver() {
         stored[id] = alarm.copy(atMillis = at, status = "scheduled", snoozed = true)
         FeedStore.saveAlarms(context, stored)
         Scheduler.schedule(context, FeedModel.Alarm(id, alarm.label, at, snooze))
+        // the snoozed alarm has no notification until it rings again; this one counts
+        // down to that moment, so the time left is visible without opening the app
+        CountdownNotification.show(context, id, alarm.label,
+            "rings again", "$snooze min snooze · tap to open kokok", at)
     }
 }

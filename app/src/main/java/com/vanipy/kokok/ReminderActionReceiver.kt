@@ -21,7 +21,14 @@ class ReminderActionReceiver : BroadcastReceiver() {
         val state = ReminderStore.state(context, id)
         when (intent.action) {
             ACTION_DONE -> {
-                if (state.awaitingDate.isNotEmpty()) state.doneDates.add(state.awaitingDate)
+                if (state.awaitingDate.isNotEmpty()) {
+                    val day = state.awaitingDate
+                    // count it before marking the day, so the first completion of the day is
+                    // 1 and not 2; the instant is what the cooldown runs from
+                    state.counts[day] = state.countOn(day) + 1
+                    state.lastMillis[day] = now
+                    state.doneDates.add(day)
+                }
                 state.awaitingDate = ""
                 state.snoozeUntilMillis = 0
             }
@@ -30,6 +37,13 @@ class ReminderActionReceiver : BroadcastReceiver() {
                 // only an occurrence still awaiting the user can come back
                 if (state.awaitingDate == today) {
                     state.snoozeUntilMillis = now + def.snoozeMinutes * 60_000L
+                    // replaces the fired notification with the same reminder counting
+                    // down to the next fire, the way a puzzle app shows its deadline
+                    val againText = if (def.isCheckin || def.isQuota) "later today"
+                    else "rings again in ${def.snoozeMinutes} min"
+                    CountdownNotification.show(context, "rem:$id",
+                        def.label.ifEmpty { if (def.isCheckin) "check-in" else "reminder" },
+                        againText, "tap to open kokok", state.snoozeUntilMillis)
                 }
             }
             else -> return

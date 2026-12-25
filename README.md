@@ -40,8 +40,35 @@ plus an optional message you choose to send yourself.
   `snooze` the "again" interval in minutes (default 60), and `ring` selects the full
   ringer (true) or a heads-up notification (false, default). Older app versions
   ignore the field.
+- `kind` says what the reminder scores, and it is the only field that changes what the
+  notification means. Omitted means `timed`, which is every reminder that existed before
+  the field, so an old feed keeps working unchanged; an unknown kind is refused rather
+  than read as timed.
+  - `timed`: fires at `time`. The score is the occurrence; "done" ends it for the day.
+  - `checkin`: once a day, no appointment. `time` is when it arrives (default `08:00`)
+    and is never shown as a time. The score is the streak, counted from the done dates;
+    its deadline is the end of the day and the notification counts that down.
+  - `quota`: collect `target` stamps between `window_start` and `window_end`
+    (`"yyyy-MM-dd"`, both required, start not after end). Gaps cost nothing; the score is
+    how many are inside the window, and the deadline is the day the window closes.
+  One app can be more than one of these at once: Webnovel is a `timed` reminder for its
+  vouchers and a `checkin` for its own check-in, two entries in the same feed.
 - Writer: `tools/feed_write.py` (Python Tink), cross-verified against the Android
   reader in both directions by unit tests.
+
+## Using it with your own Instinct
+
+Fork this repository and let your own Instinct publish to your fork: it writes your alarms
+and reminders into `feed/feed.json` with `tools/feed_write.py`, encrypted to your phone's
+pairing key and signed with a publisher key of its own, and your phone pairs with your
+fork's feed address. Nothing in this repository is specific to one person's feed; the file
+it publishes is the whole of the configuration.
+
+The writer carries all three kinds of reminder (see Feed format above), which is what
+makes this worth doing for a friend: their check-in, their slot-based check-in and their
+quota arrive as themselves rather than as a timed reminder. `tools/test_feed_write.py`
+proves it by putting one of each through encrypt and decrypt and comparing the document
+unchanged.
 
 ## Fail-closed semantics
 

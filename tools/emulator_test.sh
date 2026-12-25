@@ -22,8 +22,15 @@ NOW=$(python3 -c 'import time; print(int(time.time()*1000))')
 python3 - "$NOW" <<'PYFEED'
 import json, sys
 now = int(sys.argv[1])
-feed1 = {"v":1,"rev":1,"updated":"ci","tz":"UTC","alarms":[{"id":"ci-feed-1","label":"ci feed alarm","atMillis":now+300000,"snooze":1}]}
-feed2 = {"v":1,"rev":2,"updated":"ci","tz":"UTC","alarms":[]}
+import time as _t
+# a check-in, 45 seconds out, so the run sees it arrive and can read its deadline back
+# from the OS before rev 2 removes it.
+due = _t.strftime("%H:%M", _t.gmtime((now + 45000) / 1000))
+checkin = {"id":"ci-checkin","label":"ci check-in","kind":"checkin","time":due}
+feed1 = {"v":1,"rev":1,"updated":"ci","tz":"UTC","alarms":[{"id":"ci-feed-1","label":"ci feed alarm","atMillis":now+300000,"snooze":1}],"reminders":[checkin]}
+# rev 2 carries no reminders on purpose: an absent reminder is canceled and its
+# notification removed, which is what keeps the check-in out of the alarm flow below
+feed2 = {"v":1,"rev":2,"updated":"ci","tz":"UTC","alarms":[],"reminders":[]}
 json.dump(feed1, open('feed1.json','w'))
 json.dump(feed2, open('feed2.json','w'))
 PYFEED
@@ -68,6 +75,20 @@ grep -q 'tag=\*walarm\*:com.vanipy.kokok.RING' full-feed-scheduled.txt || { echo
 adb shell dumpsys alarm | grep -B1 -A3 'ci-feed-1\|com.vanipy.kokok' > feed-scheduled.txt || true
 adb exec-out screencap -p > after-sync.png
 
+# --- a check-in carries the end of today, and the system counts it down ---
+# Read before the alarm flow, because a second notification in the shade changes what the
+# ring-action taps can find; rev 2 below removes the reminder and its notification.
+sleep 40
+adb shell dumpsys notification --noredact > notif-checkin.txt || true
+grep 'day run' notif-checkin.txt || { echo "FAIL: the check-in posted no notification"; exit 1; }
+grep -F 'android.template=String (android.app.Notification$DecoratedCustomViewStyle)' notif-checkin.txt || { echo "FAIL: the check-in notification carries no custom body"; exit 1; }
+grep -F 'contentView=com.vanipy.kokok/' notif-checkin.txt || { echo "FAIL: the check-in body is not the app's own layout"; exit 1; }
+adb shell cmd statusbar expand-notifications
+sleep 2
+adb exec-out screencap -p > checkin-shade.png
+adb shell cmd statusbar collapse
+sleep 1
+
 # --- rev 2 without the alarm: absence cancellation at OS level ---
 cp feed/envelope2.json feed/live.json
 python3 tools/uitap.py "Sync Alarms & Reminders"
@@ -106,6 +127,24 @@ tap_ring_action "snooze"
 sleep 3
 adb shell dumpsys activity services com.vanipy.kokok > after-snooze-services.txt || true
 if grep -q AlarmRingService after-snooze-services.txt; then echo "FAIL: ring service still running after snooze"; exit 1; else echo "snooze stopped the ring service"; fi
+
+# --- the snoozed alarm leaves a live countdown, not a static timestamp ---
+# The deadline is the notification's when, and SystemUI draws the remaining time from
+# the chronometer flags, so nothing has to wake to keep the number moving. These are
+# the fields the framework itself renders from, read back from the OS.
+adb shell dumpsys notification --noredact > notif-snooze.txt || true
+# the countdown's wording lives in the body now, so the record is identified by its channel:
+# the snoozed alarm's countdown is the only thing kokok posts on "countdown"
+grep 'channel=countdown' notif-snooze.txt || { echo "FAIL: snooze posted no countdown notification"; exit 1; }
+# The number is a Chronometer inside the notification's own body now, so the OS reports it as
+# a decorated custom view rather than as the timestamp-slot chronometer flag. The screenshot
+# below is what proves the number renders and ticks; these greps prove the body is attached.
+grep -F 'android.template=String (android.app.Notification$DecoratedCustomViewStyle)' notif-snooze.txt || { echo "FAIL: the countdown notification carries no custom body"; exit 1; }
+grep -F 'contentView=com.vanipy.kokok/' notif-snooze.txt || { echo "FAIL: the countdown body is not the app's own layout"; exit 1; }
+adb shell cmd statusbar expand-notifications
+sleep 2
+adb exec-out screencap -p > countdown-shade.png
+adb shell cmd statusbar collapse
 sleep 75
 adb exec-out screencap -p > ringing-after-snooze.png
 adb shell dumpsys activity services com.vanipy.kokok > rering-services.txt || true
