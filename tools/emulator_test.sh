@@ -23,12 +23,14 @@ python3 - "$NOW" <<'PYFEED'
 import json, sys
 now = int(sys.argv[1])
 import time as _t
-# a check-in, two minutes out, so the run sees it arrive and can read its deadline back
-# from the OS. It stays in rev 2 as well: a reminder absent from the feed is removed.
+# a check-in, 45 seconds out, so the run sees it arrive and can read its deadline back
+# from the OS before rev 2 removes it.
 due = _t.strftime("%H:%M", _t.gmtime((now + 45000) / 1000))
 checkin = {"id":"ci-checkin","label":"ci check-in","kind":"checkin","time":due}
 feed1 = {"v":1,"rev":1,"updated":"ci","tz":"UTC","alarms":[{"id":"ci-feed-1","label":"ci feed alarm","atMillis":now+300000,"snooze":1}],"reminders":[checkin]}
-feed2 = {"v":1,"rev":2,"updated":"ci","tz":"UTC","alarms":[],"reminders":[checkin]}
+# rev 2 carries no reminders on purpose: an absent reminder is canceled and its
+# notification removed, which is what keeps the check-in out of the alarm flow below
+feed2 = {"v":1,"rev":2,"updated":"ci","tz":"UTC","alarms":[],"reminders":[]}
 json.dump(feed1, open('feed1.json','w'))
 json.dump(feed2, open('feed2.json','w'))
 PYFEED
