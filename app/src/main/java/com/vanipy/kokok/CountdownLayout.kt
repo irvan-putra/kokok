@@ -2,6 +2,7 @@ package com.vanipy.kokok
 
 import android.app.Notification
 import android.content.Context
+import android.os.SystemClock
 import android.widget.RemoteViews
 
 /**
@@ -25,6 +26,14 @@ object CountdownLayout {
         RemoteViews(ctx.packageName, R.layout.notification_countdown)
     }
 
+    /**
+     * A Chronometer's base is elapsedRealtime, not wall-clock. Handing it the deadline itself
+     * renders a count of half a million hours, which is what a device showed before this
+     * conversion existed. Pure, so the arithmetic is tested without a clock in the way.
+     */
+    fun baseFor(deadlineMillis: Long, nowMillis: Long, elapsedMillis: Long): Long =
+        elapsedMillis + (deadlineMillis - nowMillis)
+
     /** The filled body, or null when the layout could not be built or written to. */
     fun viewsFor(ctx: Context, label: String, detail: String, deadlineMillis: Long): RemoteViews? {
         val views = try {
@@ -35,7 +44,12 @@ object CountdownLayout {
         return try {
             views.setTextViewText(R.id.n_label, label)
             views.setTextViewText(R.id.n_detail, detail)
-            views.setChronometer(R.id.n_chrono, deadlineMillis, null, true)
+            // A Chronometer's base is elapsedRealtime, not wall-clock: handing it the deadline
+            // itself renders a count of half a million hours. Convert, so the number counts down
+            // the time actually left.
+            views.setChronometer(R.id.n_chrono,
+                baseFor(deadlineMillis, System.currentTimeMillis(), SystemClock.elapsedRealtime()),
+                null, true)
             views.setChronometerCountDown(R.id.n_chrono, true)
             views
         } catch (e: Throwable) {

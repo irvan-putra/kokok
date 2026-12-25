@@ -58,7 +58,12 @@ class CountdownNotificationTest {
         val chrono = body.findViewById<android.widget.Chronometer>(R.id.n_chrono)
         assertNotNull("the body must carry the ticking number", chrono)
         assertTrue(chrono!!.isCountDown)
-        assertEquals(deadline, chrono.base)
+        // the base is elapsedRealtime, so the number counts down the time left and not the epoch:
+        // nine minutes left is nine minutes on the boot clock, never 1970 minus now
+        assertEquals(540_000L,
+            CountdownLayout.baseFor(deadline, deadline - 540_000L, 1_000L) - 1_000L)
+        assertTrue("the body's base must be a boot-clock instant, not an epoch",
+            chrono.base < System.currentTimeMillis())
         assertEquals("rings again",
             body.findViewById<android.widget.TextView>(R.id.n_label).text.toString())
 
@@ -100,8 +105,10 @@ class CountdownNotificationTest {
         assertEquals("wake", notif.extras.getCharSequence(Notification.EXTRA_TITLE).toString())
         val body = CountdownLayout.viewsFor(context, "rings again", "", alarm.atMillis)!!
             .apply(context, null)
-        assertEquals(alarm.atMillis,
-            body.findViewById<android.widget.Chronometer>(R.id.n_chrono).base)
+        val base = body.findViewById<android.widget.Chronometer>(R.id.n_chrono).base
+        // a boot-clock base, so it is far below an epoch millisecond
+        assertTrue("base should be elapsedRealtime-based, was " + base,
+            base < System.currentTimeMillis())
     }
 
     @Test
