@@ -127,6 +127,8 @@ jobs:
             media-player-1.txt
             media-player-2.txt
             after-snooze-services.txt
+            notif-snooze.txt
+            countdown-shade.png
             rering-services.txt
             after-dismiss-services.txt
             ui.xml

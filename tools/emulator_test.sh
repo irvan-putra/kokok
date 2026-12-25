@@ -106,6 +106,19 @@ tap_ring_action "snooze"
 sleep 3
 adb shell dumpsys activity services com.vanipy.kokok > after-snooze-services.txt || true
 if grep -q AlarmRingService after-snooze-services.txt; then echo "FAIL: ring service still running after snooze"; exit 1; else echo "snooze stopped the ring service"; fi
+
+# --- the snoozed alarm leaves a live countdown, not a static timestamp ---
+# The deadline is the notification's when, and SystemUI draws the remaining time from
+# the chronometer flags, so nothing has to wake to keep the number moving. These are
+# the fields the framework itself renders from, read back from the OS.
+adb shell dumpsys notification --noredact > notif-snooze.txt || true
+grep 'android.text=.*rings again in' notif-snooze.txt || { echo "FAIL: snooze posted no countdown notification"; exit 1; }
+grep 'android.showChronometer' notif-snooze.txt || { echo "FAIL: countdown notification carries no chronometer"; exit 1; }
+grep 'android.chronometerCountDown' notif-snooze.txt || { echo "FAIL: chronometer counts up, not down to the ring"; exit 1; }
+adb shell cmd statusbar expand-notifications
+sleep 2
+adb exec-out screencap -p > countdown-shade.png
+adb shell cmd statusbar collapse
 sleep 75
 adb exec-out screencap -p > ringing-after-snooze.png
 adb shell dumpsys activity services com.vanipy.kokok > rering-services.txt || true
