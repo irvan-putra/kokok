@@ -56,6 +56,20 @@ plus an optional message you choose to send yourself.
 - Writer: `tools/feed_write.py` (Python Tink), cross-verified against the Android
   reader in both directions by unit tests.
 
+## Using it with your own Instinct
+
+Fork this repository and let your own Instinct publish to your fork: it writes your alarms
+and reminders into `feed/feed.json` with `tools/feed_write.py`, encrypted to your phone's
+pairing key and signed with a publisher key of its own, and your phone pairs with your
+fork's feed address. Nothing in this repository is specific to one person's feed; the file
+it publishes is the whole of the configuration.
+
+The writer carries all three kinds of reminder (see Feed format above), which is what
+makes this worth doing for a friend: their check-in, their slot-based check-in and their
+quota arrive as themselves rather than as a timed reminder. `tools/test_feed_write.py`
+proves it by putting one of each through encrypt and decrypt and comparing the document
+unchanged.
+
 ## Fail-closed semantics
 
 - `rev` must be strictly increasing: replayed or rolled-back feeds are rejected whole.

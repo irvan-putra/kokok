@@ -39,6 +39,41 @@ class WriterTest(unittest.TestCase):
         self.assertEqual(plain, self.app.primitive(hybrid.HybridDecrypt).decrypt(
             base64.b64decode(env['enc']), w.CONTEXT_INFO))
 
+    def test_a_friends_feed_carries_all_three_kinds_unchanged(self):
+        """A friend's own Instinct writes their own feed through this writer.
+
+        The writer does not interpret reminders, so what has to be proven is that it does
+        not damage them either: every field of every kind has to survive encrypt and
+        decrypt unchanged, or a friend's check-in arrives as something else.
+        """
+        document = {
+            "v": 1, "rev": 3, "updated": "2026-12-25T06:00:00Z", "tz": "Asia/Jakarta",
+            "alarms": [{"id": "wake", "label": "wake", "atMillis": 1798179174000, "snooze": 9}],
+            "reminders": [
+                {"id": "voucher", "label": "Webnovel voucher", "time": "11:00", "kind": "timed"},
+                {"id": "duo", "label": "Duolingo", "kind": "checkin"},
+                {"id": "smile", "label": "Teeth", "kind": "checkin", "per_day": 6,
+                 "min_gap_minutes": 240,
+                 "slots": ["after waking", "after breakfast", "after lunch",
+                           "after afternoon tea", "after dinner", "before sleep"]},
+                {"id": "wing", "label": "Wingstop", "kind": "quota", "target": 6,
+                 "window_start": "2026-12-01", "window_end": "2027-03-01"},
+            ],
+        }
+        plain = json.dumps(document).encode()
+        (self.root / 'in.json').write_bytes(plain)
+        w.cmd_encrypt(argparse.Namespace(input=self.root/'in.json', to=self.root/'app-public.json',
+            sign=self.root/'sign-private.json', sign_public=self.root/'sign-public.json',
+            out=self.root/'out.json'))
+        env = json.loads((self.root/'out.json').read_text())
+        back = self.app.primitive(hybrid.HybridDecrypt).decrypt(
+            base64.b64decode(env['enc']), w.CONTEXT_INFO)
+        self.assertEqual(document, json.loads(back))
+        reminders = {r["id"]: r for r in json.loads(back)["reminders"]}
+        self.assertEqual(6, reminders["smile"]["per_day"])
+        self.assertEqual("after waking", reminders["smile"]["slots"][0])
+        self.assertEqual("2027-03-01", reminders["wing"]["window_end"])
+
     def test_encrypt_refuses_mismatched_signing_public_key(self):
         (self.root / 'in.json').write_bytes(b'{"v":1,"rev":1,"alarms":[]}')
         other = tink.new_keyset_handle(signature.signature_key_templates.ECDSA_P256)
