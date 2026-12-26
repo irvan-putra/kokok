@@ -79,6 +79,21 @@ public class FeedModelTest {
         assertTrue(!p.toCancel.contains("l"));       // local alarms are not feed-managed
     }
     @Test
+    public void aDismissedAlarmIsNotReringedEither() throws Exception {
+        // The terminal-state guard is one condition with three alternatives, and the compiled
+        // jump for the last of them is the instruction on the continue's own line: a feed that
+        // only ever lists a "fired" alarm takes an earlier jump and never reaches it. This is
+        // the third alternative, and it is what makes that line run.
+        long now = 1_000_000L;
+        Map<String, FeedStore.StoredAlarm> stored = new HashMap<>();
+        stored.put("d", new FeedStore.StoredAlarm("d", "old", now + 60_000, 9, "dismissed", false));
+        FeedModel.Plan p = FeedModel.apply(feed(2, alarm("d", now + 60_000)), 1, stored, now);
+        assertEquals(0, p.toSchedule.size());
+        assertEquals(0, p.toRingNow.size());
+        assertEquals(0, p.toCancel.size());
+    }
+
+    @Test
     public void feedRefreshPreservesSnoozedAlarmAndSchedulesOnlyBackup() {
         long now = 1_000_000L;
         Map<String, FeedStore.StoredAlarm> stored = new HashMap<>();
