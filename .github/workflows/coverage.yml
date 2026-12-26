@@ -69,6 +69,20 @@ jobs:
             app/build/test-results/testDebugUnitTest/**
           if-no-files-found: warn
           retention-days: 7
+      - name: Keep the compiled classes for this run
+        # The report places an instruction on a line the compiled code may never reach: a javac
+        # `continue` becomes a jump that skips it, so the line reads uncovered while the branch
+        # is demonstrably taken. Proving that needs javap on the class file, and the class file is
+        # only here while the run is. Kept for a week, like the report it explains.
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: kokok-classes-${{ github.sha }}
+          path: |
+            app/build/intermediates/javac/debug/**/classes
+            app/build/tmp/kotlin-classes/debug
+          if-no-files-found: warn
+          retention-days: 7
       - name: Record this run's coverage in the repository
         # The history lives where the work does: each repository with a gate writes its own
         # point in its own run, and patuh reads those public files. One point per run, keyed on
