@@ -4,6 +4,7 @@ import android.app.job.TestJobParameters
 import android.os.UserManager
 import com.vanipy.kokok.FeedStore.appKeyset
 import com.vanipy.kokok.FeedStore.feedUrl
+import com.vanipy.kokok.FeedStore.lastAppliedRev
 import com.vanipy.kokok.FeedStore.lastSyncStatus
 import com.vanipy.kokok.FeedStore.verifyKeyset
 import org.junit.Assert.assertEquals
@@ -82,8 +83,11 @@ class SyncJobServiceTest {
             }
             val built = service()
             assertTrue(built.get().onStartJob(TestJobParameters(41)))
+            // Not "it did not crash": the alarm the served envelope carries, and the revision it
+            // was written at. A different feed reaching the job would fail here.
             assertTrue("the job must apply the feed it can reach",
-                FeedStore.alarms(context).isNotEmpty())
+                FeedStore.alarms(context).containsKey("t-0001"))
+            assertEquals(1L, context.lastAppliedRev)
             built.destroy()
         } finally {
             server.close()
