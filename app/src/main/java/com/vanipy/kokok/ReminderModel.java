@@ -189,32 +189,28 @@ public final class ReminderModel {
                 perDay, minGap, slots);
     }
 
-    public static JSONObject toJson(Reminder r) {
+    public static JSONObject toJson(Reminder r) throws JSONException {
         JSONObject o = new JSONObject();
-        try {
-            o.put("id", r.id);
-            o.put("label", r.label);
-            o.put("time", r.timeString());
-            JSONArray d = new JSONArray();
-            for (int day : r.days) d.put(day);
-            o.put("days", d);
-            o.put("snooze", r.snoozeMinutes);
-            o.put("ring", r.ring);
-            o.put("kind", r.kind);
-            if (r.isCheckin() && (r.perDay > 1 || r.minGapMinutes > 0 || !r.slots.isEmpty())) {
-                o.put("per_day", r.perDay);
-                o.put("min_gap_minutes", r.minGapMinutes);
-                JSONArray sl = new JSONArray();
-                for (String name : r.slots) sl.put(name);
-                o.put("slots", sl);
-            }
-            if (r.isQuota()) {
-                o.put("target", r.target);
-                o.put("window_start", r.windowStart);
-                o.put("window_end", r.windowEnd);
-            }
-        } catch (JSONException impossible) {
-            throw new IllegalStateException(impossible);
+        o.put("id", r.id);
+        o.put("label", r.label);
+        o.put("time", r.timeString());
+        JSONArray d = new JSONArray();
+        for (int day : r.days) d.put(day);
+        o.put("days", d);
+        o.put("snooze", r.snoozeMinutes);
+        o.put("ring", r.ring);
+        o.put("kind", r.kind);
+        if (r.isCheckin() && (r.perDay > 1 || r.minGapMinutes > 0 || !r.slots.isEmpty())) {
+            o.put("per_day", r.perDay);
+            o.put("min_gap_minutes", r.minGapMinutes);
+            JSONArray sl = new JSONArray();
+            for (String name : r.slots) sl.put(name);
+            o.put("slots", sl);
+        }
+        if (r.isQuota()) {
+            o.put("target", r.target);
+            o.put("window_start", r.windowStart);
+            o.put("window_end", r.windowEnd);
         }
         return o;
     }

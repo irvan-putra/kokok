@@ -10,6 +10,23 @@ object AlarmRinger {
     private var player: MediaPlayer? = null
     private var vibrator: android.os.Vibrator? = null
 
+    /**
+     * The buzz that runs beside the sound. A phone can refuse it or have no vibrator at all, so the
+     * call is behind this seam: a test swaps it for one that throws and proves the alarm still rings
+     * on the sound path, and the real one is the only thing that touches the vibrator service.
+     */
+    @Volatile
+    internal var buzz: (Context) -> android.os.Vibrator? = { ctx ->
+        val vib = ctx.getSystemService(Context.VIBRATOR_SERVICE) as android.os.Vibrator
+        if (android.os.Build.VERSION.SDK_INT >= 26) {
+            vib.vibrate(android.os.VibrationEffect.createWaveform(longArrayOf(0, 800, 400), 0))
+        } else {
+            @Suppress("DEPRECATION")
+            vib.vibrate(longArrayOf(0, 800, 400), 0)
+        }
+        vib
+    }
+
     fun isRinging(): Boolean = player != null
 
     fun start(context: Context) {
@@ -38,15 +55,10 @@ object AlarmRinger {
         }
         // vibration runs regardless of the sound path
         try {
-            @Suppress("DEPRECATION")
-            val vib = context.getSystemService(Context.VIBRATOR_SERVICE) as android.os.Vibrator
-            vibrator = vib
-            if (android.os.Build.VERSION.SDK_INT >= 26) {
-                vib.vibrate(android.os.VibrationEffect.createWaveform(longArrayOf(0, 800, 400), 0))
-            } else {
-                @Suppress("DEPRECATION") vib.vibrate(longArrayOf(0, 800, 400), 0)
-            }
-        } catch (e: Exception) { /* best-effort */ }
+            vibrator = buzz(context)
+        } catch (e: Exception) {
+            android.util.Log.w("KokokAlarmAudio", "vibration failed, ringing without it: " + e.javaClass.simpleName)
+        }
     }
 
     fun stop() {

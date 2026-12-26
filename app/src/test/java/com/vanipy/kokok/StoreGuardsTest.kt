@@ -141,4 +141,23 @@ class StoreGuardsTest {
         AlarmRinger.stop()
         assertFalse(AlarmRinger.isRinging())
     }
+
+    @Test
+    fun aPhoneThatCannotVibrateStillRings() {
+        // A phone with no vibrator, or one that refuses the call, must not lose the alarm: the
+        // sound is the alarm, the buzz is a courtesy. The failure is injected because no device
+        // here can be made to refuse on demand.
+        val uri = AlarmSound.playbackUri(context)
+        ShadowMediaPlayer.addMediaInfo(DataSource.toDataSource(context, uri),
+            ShadowMediaPlayer.MediaInfo(10_000, 0))
+        val saved = AlarmRinger.buzz
+        try {
+            AlarmRinger.buzz = { throw IllegalStateException("this phone has no vibrator") }
+            AlarmRinger.start(context)
+            assertTrue("the sound must survive a vibration that fails", AlarmRinger.isRinging())
+        } finally {
+            AlarmRinger.buzz = saved
+            AlarmRinger.stop()
+        }
+    }
 }

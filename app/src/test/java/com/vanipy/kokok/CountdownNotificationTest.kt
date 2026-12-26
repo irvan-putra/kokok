@@ -128,4 +128,42 @@ class CountdownNotificationTest {
         assertEquals("puzzles",
             posted("rem:p".hashCode()).extras.getCharSequence(Notification.EXTRA_TITLE).toString())
     }
+    @Test
+    fun aBodyThatThrowsWhileBuildingFallsBackToTheSystemChronometer() {
+        // A layout that cannot be built is a real failure on a device the app cannot see. The
+        // fallback is what keeps a countdown on screen, so it is proven rather than assumed.
+        val deadline = System.currentTimeMillis() + 60_000L
+        val saved = CountdownLayout.build
+        try {
+            CountdownLayout.build = { throw IllegalStateException("no layout") }
+            assertNull("a body that cannot build must fall back",
+                CountdownLayout.viewsFor(context, "rings again", "", deadline))
+            CountdownNotification.show(context, "k3", "wake", "rings again", "", deadline)
+        } finally {
+            CountdownLayout.build = saved
+        }
+        val notif = posted("k3".hashCode())
+        assertEquals(deadline, notif.`when`)
+        assertTrue(notif.extras.getBoolean(Notification.EXTRA_SHOW_CHRONOMETER))
+        assertTrue(notif.extras.getBoolean(Notification.EXTRA_CHRONOMETER_COUNT_DOWN))
+    }
+
+    @Test
+    fun aBodyThatThrowsWhileBeingFilledFallsBackToTheSystemChronometer() {
+        val deadline = System.currentTimeMillis() + 60_000L
+        val saved = CountdownLayout.build
+        try {
+            CountdownLayout.build = { ctx ->
+                object : android.widget.RemoteViews(ctx.packageName, R.layout.notification_countdown) {
+                    override fun setTextViewText(viewId: Int, text: CharSequence?) {
+                        throw IllegalStateException("remote views refused the text")
+                    }
+                }
+            }
+            assertNull("a body that cannot be filled must fall back",
+                CountdownLayout.viewsFor(context, "rings again", "", deadline))
+        } finally {
+            CountdownLayout.build = saved
+        }
+    }
 }

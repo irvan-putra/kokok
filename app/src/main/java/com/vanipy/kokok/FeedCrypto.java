@@ -19,16 +19,19 @@ import org.json.JSONObject;
 public final class FeedCrypto {
     private FeedCrypto() {}
 
-    static {
-        try {
-            com.google.crypto.tink.hybrid.HybridConfig.register();
-            com.google.crypto.tink.signature.SignatureConfig.register();
-        } catch (GeneralSecurityException e) {
-            throw new ExceptionInInitializerError(e);
-        }
+    /**
+     * Tink needs both configs registered before a primitive is taken. Registration is a call that
+     * can fail, so it is made where the caller sees the failure rather than in a static block that
+     * would turn it into a class-load error: the exception is the same one every caller of this
+     * class already handles by dropping the envelope.
+     */
+    private static void ensureRegistered() throws GeneralSecurityException {
+        com.google.crypto.tink.hybrid.HybridConfig.register();
+        com.google.crypto.tink.signature.SignatureConfig.register();
     }
 
     public static KeysetHandle readJsonKeyset(String json) throws GeneralSecurityException, java.io.IOException {
+        ensureRegistered();
         return CleartextKeysetHandle.read(JsonKeysetReader.withString(json));
     }
 
