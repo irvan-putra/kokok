@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """What the instrumented run measured, printed on its own.
 
-This is not the gate. The gate is tools/coverage-ratchet.py, it runs on the JVM report, and it is
+This is not the gate. The gate is tools/coverage-gate.py, it runs on the JVM report, and it is
 exactly as strict as it was before this file existed. This prints the coverage a device run produced
 so a file that only a device can execute is measured rather than asserted: a passing test is evidence
 that the code ran, not a count of what it covered.

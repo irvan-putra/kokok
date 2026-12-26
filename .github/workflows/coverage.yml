@@ -1,6 +1,6 @@
 name: coverage
 
-# The coverage gate on its own: the unit tests, the JaCoCo report, then tools/coverage-ratchet.py,
+# The coverage gate on its own: the unit tests, the JaCoCo report, then tools/coverage-gate.py,
 # which requires 100 on all four measures over everything this repository writes - tests included -
 # and prints the product figure beside the total. Deploys wait on this workflow rather than running
 # beside it.
@@ -37,7 +37,7 @@ jobs:
       - name: Unit tests and the JaCoCo report
         run: gradle --no-daemon :app:testDebugUnitTest :app:jacocoTestReport
       - name: Coverage gate
-        run: python3 tools/coverage-ratchet.py
+        run: python3 tools/coverage-gate.py
       - name: Record this run's coverage in the repository
         # The history lives where the work does: each repository with a gate writes its own
         # point in its own run, and patuh reads those public files. One point per run, keyed on

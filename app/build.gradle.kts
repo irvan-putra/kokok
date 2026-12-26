@@ -82,7 +82,7 @@ dependencies {
 }
 
 // Coverage: every line and branch a JVM can run, measured from the unit tests. The gate itself is
-// tools/coverage-ratchet.py; this only produces the report it reads.
+// tools/coverage-gate.py; this only produces the report it reads.
 jacoco { toolVersion = "0.8.12" }
 
 val appClasses = files(
