@@ -67,6 +67,30 @@ class SyncJobServiceTest {
     }
 
     @Test
+    fun aJobThatCanReachTheFeedAppliesIt() {
+        // Every other test here reaches only the job's failure paths, and a call that throws
+        // leaves no probe behind, so the fetch itself reads as never executed. This one lets it
+        // complete against the repository's own fixtures on the loopback address.
+        val server = TestTlsServer { _, _ ->
+            TestTlsServer.Reply(200, mapOf("ETag" to "\"rev-1\""), TestTlsServer.fixture("envelope.json"))
+        }
+        try {
+            with(FeedStore) {
+                context.appKeyset = TestTlsServer.fixture("app-priv.json")
+                context.verifyKeyset = TestTlsServer.fixture("sign-pub.json")
+                context.feedUrl = server.url()
+            }
+            val built = service()
+            assertTrue(built.get().onStartJob(TestJobParameters(41)))
+            assertTrue("the job must apply the feed it can reach",
+                FeedStore.alarms(context).isNotEmpty())
+            built.destroy()
+        } finally {
+            server.close()
+        }
+    }
+
+    @Test
     fun aFailedFetchAsksToBeRescheduledAndSaysSo() {
         with(FeedStore) {
             context.appKeyset = TestTlsServer.fixture("app-priv.json")
