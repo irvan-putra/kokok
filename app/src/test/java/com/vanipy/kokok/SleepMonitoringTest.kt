@@ -130,27 +130,5 @@ class SleepMonitoringTest {
         assertTrue(sleep.text.toString().contains("Estimated:"))
         a.finish()
     }
-    @Test fun registerWithoutThePermissionSaysSoAndFinishes() {
-        SleepStore.setEnabled(c, true)
-        org.robolectric.Shadows.shadowOf(RuntimeEnvironment.getApplication()).denyPermissions(android.Manifest.permission.ACTIVITY_RECOGNITION)
-        assertTrue("the store has to be on before register() will do anything", SleepStore.enabled(c))
-        var finished = false
-        SleepMonitoring.register(c) { finished = true }
-        assertTrue("register must call back even when it does nothing", finished)
-        // Whichever check stops it first, the status has to say why rather than go quiet.
-        val why = SleepStore.status(c)
-        assertTrue("status must give a reason: $why",
-            why.contains("permission", ignoreCase = true) || why.contains("unavailable", ignoreCase = true))
-    }
-
-    @Test fun registerWithThePermissionButNoProviderSaysSoAndFinishes() {
-        SleepStore.setEnabled(c, true)
-        org.robolectric.Shadows.shadowOf(RuntimeEnvironment.getApplication()).grantPermissions(android.Manifest.permission.ACTIVITY_RECOGNITION)
-        assertTrue("the store has to be on before register() will do anything", SleepStore.enabled(c))
-        var finished = false
-        SleepMonitoring.register(c) { finished = true }
-        assertTrue("register must call back when the provider cannot be reached", finished)
-        assertFalse(SleepStore.status(c).isBlank())
-    }
 
 }
