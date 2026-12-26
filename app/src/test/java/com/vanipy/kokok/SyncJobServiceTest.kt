@@ -30,11 +30,21 @@ class SyncJobServiceTest {
     private val context get() = RuntimeEnvironment.getApplication()
     private val userManager get() = shadowOf(context.getSystemService(UserManager::class.java))
 
+    private val originalWork = SyncJobService.work
+
     @Before
     fun reset() {
+        // Inline: the job's work then reads the state this test wrote, on the thread that wrote
+        // it, so the URL it fetches is the URL the test set. On a phone this is a real thread.
+        SyncJobService.work = java.util.concurrent.Executor { it.run() }
         userManager.setUserUnlocked(true)
         context.getSharedPreferences("feed", android.content.Context.MODE_PRIVATE).edit().clear().commit()
         FeedStore.saveAlarms(context, emptyMap())
+    }
+
+    @org.junit.After
+    fun restoreWork() {
+        SyncJobService.work = originalWork
     }
 
     private fun service() = Robolectric.buildService(SyncJobService::class.java).create()
