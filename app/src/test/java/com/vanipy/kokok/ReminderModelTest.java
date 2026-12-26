@@ -141,4 +141,18 @@ public class ReminderModelTest {
                 "{\"id\":\"r\",\"label\":\"changed\",\"time\":\"13:05\"}"));
         assertFalse(a.sameAs(c));
     }
+    @Test
+    public void aCheckinThatAllowsSeveralADayKeepsItsSlotsInTheRecord() {
+        // The extras are what the checkin's second and third completion are keyed on. Dropping
+        // them on the way back out would silently turn a multi-slot checkin into a plain one.
+        ReminderModel.Reminder r = new ReminderModel.Reminder(
+                "c1", "water", 9, 0, java.util.Collections.<Integer>emptySet(), 5, true,
+                ReminderModel.KIND_CHECKIN, 0, "", "", 3, 30,
+                java.util.Arrays.asList("desk", "kitchen"));
+        org.json.JSONObject o = ReminderModel.toJson(r);
+        assertEquals(3, o.getInt("per_day"));
+        assertEquals(30, o.getInt("min_gap_minutes"));
+        assertEquals("kitchen", o.getJSONArray("slots").getString(1));
+    }
+
 }
