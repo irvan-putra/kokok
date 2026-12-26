@@ -34,9 +34,16 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.7"
-      - name: Unit tests and the JaCoCo report
-        run: gradle --no-daemon :app:testDebugUnitTest :app:jacocoTestReport
+      # The tests, then the report, then the gate, each judging what it found. The report used to
+      # ride in the same Gradle invocation as the tests, so a failing suite produced no report at
+      # all and the recorder had nothing to record.
+      - name: Unit tests under coverage
+        run: gradle --no-daemon :app:testDebugUnitTest
+      - name: The JaCoCo report, whatever the tests did
+        if: always()
+        run: gradle --no-daemon :app:jacocoTestReport
       - name: Coverage gate
+        if: always()
         run: python3 tools/coverage-gate.py
       - name: Record this run's coverage in the repository
         # The history lives where the work does: each repository with a gate writes its own
