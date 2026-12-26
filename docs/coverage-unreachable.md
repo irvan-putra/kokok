@@ -1,46 +1,44 @@
-# The lines a JVM test cannot reach
+# What the gate's red number is made of
 
-The coverage gate counts every line this repository writes and stays red until every one is
-covered. Some of them cannot be covered by a JVM test at all, and this file says which, and why,
-so the red number has a stated cause instead of a quiet excuse. Everything not listed here is
-reachable from a JVM and is unfinished work.
+The coverage gate counts every line this repository writes, and it has no exclusion list and no
+ignore rule. A line is either covered or it is unfinished work, and this file says what each
+unfinished line needs. Nothing here excuses a line; the earlier version of this file did, and it
+was wrong to.
 
-Measured at commit f0ba5f2, run 51965560623: 12219/13407 instructions, 919/1151 branches,
-331/361 functions, 1857/1970 lines.
+## The seams that replaced the defensive catches
 
-## Needs the device runtime
+These were the lines that no test could reach. Each now sits behind a named seam, and a test drives
+the failure through it:
 
-- `SnoreClassifier.kt` 15-17, 20-23, 27-30, 34-40. The class runs a bundled TensorFlow Lite model
-  through `org.tensorflow.lite.Interpreter`. There is no JVM implementation of the interpreter and
-  no second implementation to stand in for it, so the scoring path, the buffer handling and the
-  model-loading path all need a device. The caller already treats a null classifier as "keep sound
-  levels only", which is why nothing here is load-bearing for the alarms.
+- `FeedCrypto.readJsonKeyset` registers Tink's configs itself and declares `GeneralSecurityException`,
+  so registration failure reaches the caller that drops the envelope. The static block's catch is
+  gone rather than documented.
+- `ReminderModel.toJson` declares `JSONException`. Every value it puts is a String, an int, a boolean
+  or a JSONArray, so nothing there can throw; the catch existed only to satisfy the checked signature.
+- `CountdownLayout.build` is the seam the notification body is built through. Two tests swap it: one
+  for a body that throws while building, one for a body that refuses the text it is given.
+- `AlarmRinger.buzz` is the vibrator call. A test replaces it with one that throws and asserts the
+  alarm still rings on the sound path.
+- `NightNoiseStore.atomicFor` and `SleepStore.atomicFor` are the atomic files those stores write
+  through. A test swaps in one whose write throws, and asserts the rollback and that the store still
+  reads afterwards.
+- `NightNoiseService` writes its teardown through the same store seam. A test fails the final write
+  and asserts the session still ends and the microphone is still released.
+- `MainActivity.pickSound`, `copyText` and `shareText` are the ringtone picker, the clipboard and the
+  share sheet. One test refuses all three and asserts the screen still works.
 
-## Defensive catches that cannot be provoked without injection
+## Lines that need a device, not a seam
 
-Each of these guards a failure that would be a broken library or a broken platform, not a broken
-input. None of them is deleted to reach a number: the preference is to make the failure injectable
-so a test can provoke it, and until that is done they are counted as blocked, not excused.
+These are unfinished work, not exceptions. They need an instrumented test on a phone or an emulator,
+which this repository does not have yet:
 
-- `FeedCrypto.java` 26-27. The static initialiser's catch around Tink's `HybridConfig` and
-  `SignatureConfig` registration. Registration fails only if the library itself is unusable.
-- `ReminderModel.java` 216-217. The catch around `JSONObject.put` calls that cannot fail for a key
-  the same method just wrote.
-- `CountdownLayout.kt` 41-42 and 55. The two catches that turn a `RemoteViews` that could not be
-  built or written into a null, which the notification path already handles by not showing it.
-
-## Needs Google Play services
-
-- `SleepMonitoring.kt` 40-54 and 56. Everything past the `unavailable()` and permission checks in
-  `register()`. A JVM test has no Google Play services, so `unavailable()` returns a message and
-  the function always takes the early return; reaching the rest means faking
-  `GoogleApiAvailability`, which nothing in this repository does. The same reason leaves the
-  subscription callbacks in `unregister()` and the restore receiver's provider path uncovered
-  (66-68, 78, 80-81, 91-97).
-
-## Not yet classified
-
-`MainActivity.kt`, `SleepMonitoring.kt`, the service classes and the receivers are not listed
-here yet. Some of their lines are ordinary untested paths and some need a device; until each one
-has been read and put in one of the two groups above, they stay in the unfinished column, where
-the gate counts them.
+- `SnoreClassifier.kt`: the scoring path, the buffer handling and the model load all run a bundled
+  TensorFlow Lite model through `org.tensorflow.lite.Interpreter`, which has no JVM implementation.
+  Its caller treats a null classifier as "keep sound levels only", so none of it is load-bearing for
+  the alarms.
+- `SleepMonitoring.kt`: the Google Play services sleep path, past the availability and permission
+  checks. A JVM test has no Play services, so it always takes the early return.
+- `NightNoiseService.kt`, `AlarmRingService.kt`, `AlarmBootAudio.kt` and the receivers: the paths a
+  phone drives and a JVM does not, the microphone and the foreground service among them.
+- `MainActivity.kt`: the permission dialogs and the sleep enable flow, which need an activity under
+  an emulator rather than a rendered view.
