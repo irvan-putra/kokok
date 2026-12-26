@@ -1,0 +1,37 @@
+name: coverage
+
+# The coverage gate on its own: the unit tests, the JaCoCo report, then tools/coverage-ratchet.py,
+# which requires 100 on all four measures over everything this repository writes - tests included -
+# and prints the product figure beside the total. Deploys wait on this workflow rather than running
+# beside it.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  # One run per commit: a group keyed on the branch drops a queued run when the branch moves on,
+  # and a gate that never ran is a silent pass.
+  group: ${{ github.workflow }}-${{ github.sha }}
+  cancel-in-progress: false
+
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+      - run: chmod +x ./gradlew
+      - name: Unit tests and the JaCoCo report
+        run: ./gradlew --no-daemon :app:testDebugUnitTest :app:jacocoTestReport
+      - name: Coverage gate
+        run: python3 tools/coverage-ratchet.py
