@@ -6,6 +6,7 @@ import com.vanipy.kokok.FeedStore.appKeyset
 import com.vanipy.kokok.FeedStore.feedUrl
 import com.vanipy.kokok.FeedStore.lastSyncStatus
 import com.vanipy.kokok.FeedStore.verifyKeyset
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -63,6 +64,9 @@ class SyncJobServiceTest {
             context.feedUrl = "https://127.0.0.1:1/feed" // nothing listens there
         }
         val built = service()
+        // The job reads the URL from its own context. If that context does not see what this test
+        // set, the fetch never happens and the reschedule it asserts comes from somewhere else.
+        assertEquals("https://127.0.0.1:1/feed", with(FeedStore) { built.get().feedUrl })
         assertTrue(built.get().onStartJob(TestJobParameters(41)))
         Thread.sleep(900)
         val shadow = shadowOf(built.get()) as ShadowJobService
