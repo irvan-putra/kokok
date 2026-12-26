@@ -33,6 +33,19 @@ public class FeedCryptoTest {
     }
 
     @Test
+    public void refusesAnEnvelopeFromANewerFormat() throws Exception {
+        // The version is checked before anything is decrypted, so a feed written for a newer
+        // envelope shape cannot be read as if it were this one.
+        try {
+            FeedCrypto.openEnvelope("{\"v\":999,\"kid\":\"x\",\"enc\":\"\",\"sig\":\"\"}",
+                    fixture("sign-pub.json"), FeedCrypto.readJsonKeyset(fixture("app-priv.json")));
+            fail("an envelope from a newer format must not open");
+        } catch (GeneralSecurityException expected) {
+            assertEquals("unsupported envelope version", expected.getMessage());
+        }
+    }
+
+    @Test
     public void rejectsTamperedCiphertext() throws Exception {
         String env = fixture("envelope.json");
         // flip a byte inside the base64 ciphertext payload
