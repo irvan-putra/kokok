@@ -23,10 +23,14 @@ object NightNoiseStore {
     } catch (e: java.io.FileNotFoundException) { JSONObject() }
     catch (e: Exception) { JSONObject().put("status", "Stored night noise data could not be read.") }
 
+    /** The atomic file the store writes through. A test swaps it for one whose write fails, which is
+     *  the only way to see the rollback: a full disk cannot be asked for on demand. */
+    internal var atomicFor: (java.io.File) -> android.util.AtomicFile = { android.util.AtomicFile(it) }
+
     private fun save(c: Context, data: JSONObject) {
         check(unlocked(c))
         val target = file(c); target.parentFile!!.mkdirs()
-        val atomic = android.util.AtomicFile(target)
+        val atomic = atomicFor(target)
         val stream = atomic.startWrite()
         try { stream.write(data.toString().toByteArray(Charsets.UTF_8)); atomic.finishWrite(stream) }
         catch (e: Exception) { atomic.failWrite(stream); throw e }

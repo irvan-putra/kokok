@@ -178,4 +178,28 @@ class MainActivityWorkTest {
         shadowOf(Looper.getMainLooper()).idle()
         assertTrue(AlarmSound.label(context).isNotEmpty())
     }
+    @Test
+    fun aSystemThatRefusesEveryHandOffStillLeavesTheScreenWorking() {
+        // The picker, the clipboard and the share sheet are the system's, and each can refuse on a
+        // phone this app cannot see. Each refusal has a message the user needs, so each path is
+        // driven rather than assumed.
+        val activity = start()
+        val savedPick = activity.pickSound
+        val savedCopy = activity.copyText
+        val savedShare = activity.shareText
+        try {
+            activity.pickSound = { _, _ -> throw IllegalStateException("no ringtone picker") }
+            activity.copyText = { _, _ -> throw IllegalStateException("no clipboard") }
+            activity.shareText = { _ -> throw IllegalStateException("no share sheet") }
+            click(activity, "choose alarm sound")
+            click(activity, "copy phone public pairing key")
+            click(activity, "share phone public pairing key")
+        } finally {
+            activity.pickSound = savedPick
+            activity.copyText = savedCopy
+            activity.shareText = savedShare
+        }
+        assertTrue("the screen must survive every refused hand-off",
+            buttons(activity).any { it.text.toString() == "choose alarm sound" })
+    }
 }

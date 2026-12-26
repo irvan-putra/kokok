@@ -141,6 +141,20 @@ class MainActivity : Activity() {
         })
     }
 
+    /**
+     * The three hand-offs this screen makes to the system - the ringtone picker, the clipboard and
+     * the share sheet. Any of them can refuse on a phone this app cannot see, and each refusal has
+     * a message the user needs, so each sits behind a seam a test can make throw.
+     */
+    @Suppress("DEPRECATION")
+    internal var pickSound: (Intent, Int) -> Unit = { i, r -> startActivityForResult(i, r) }
+    internal var copyText: (String, String) -> Unit = { label, text ->
+        val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+        clipboard.setPrimaryClip(android.content.ClipData.newPlainText(label, text))
+    }
+    internal var shareText: (Intent) -> Unit = { i ->
+        startActivity(Intent.createChooser(i, "phone public pairing key"))
+    }
     private val noisePermissionRequest = 43
     private fun noiseRefresh() { runOnUiThread { if (!isFinishing && !isDestroyed) render() } }
     private var wantSnore = false
@@ -394,8 +408,7 @@ class MainActivity : Activity() {
                     putExtra(android.media.RingtoneManager.EXTRA_RINGTONE_EXISTING_URI, AlarmSound.playbackUri(this@MainActivity))
                     putExtra(android.media.RingtoneManager.EXTRA_RINGTONE_TITLE, "Choose kokok alarm sound")
                 }
-                @Suppress("DEPRECATION")
-                startActivityForResult(picker, soundPickerRequest)
+                pickSound(picker, soundPickerRequest)
             } catch (e: Exception) {
                 Toast.makeText(this, "Sound chooser unavailable. Current sound kept.", Toast.LENGTH_LONG).show()
             }
@@ -435,8 +448,7 @@ class MainActivity : Activity() {
         root.addView(button("copy phone public pairing key") {
             if (publicKey != null) {
                 try {
-                    val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
-                    clipboard.setPrimaryClip(android.content.ClipData.newPlainText("phone public pairing key", publicKey))
+                    copyText("phone public pairing key", publicKey)
                     Toast.makeText(this, "public pairing key copied", Toast.LENGTH_SHORT).show()
                 } catch (e: Exception) {
                     Toast.makeText(this, "Long-press the public text above to copy it", Toast.LENGTH_LONG).show()
@@ -450,7 +462,7 @@ class MainActivity : Activity() {
                         type = "text/plain"
                         putExtra(Intent.EXTRA_TEXT, publicKey)
                     }
-                    startActivity(Intent.createChooser(send, "phone public pairing key"))
+                    shareText(send)
                 } catch (e: Exception) {
                     Toast.makeText(this, "Share unavailable. Copy the public text above instead.", Toast.LENGTH_LONG).show()
                 }

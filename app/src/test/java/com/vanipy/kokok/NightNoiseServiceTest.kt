@@ -110,4 +110,22 @@ class NightNoiseServiceTest {
         NightNoiseService.stop(context)
         controller.destroy()
     }
+    @Test
+    fun aStoreThatCannotWriteStillEndsTheSessionAndReleasesTheMicrophone() {
+        // The teardown writes what it measured. If that write fails the session must still end:
+        // a store that cannot write is not a reason to leave the microphone held.
+        shadowOf(context).grantPermissions(Manifest.permission.RECORD_AUDIO)
+        NightNoiseService.classifierFactory = { null }
+        val controller = start(null)
+        Thread.sleep(150)
+        val saved = NightNoiseStore.atomicFor
+        try {
+            NightNoiseStore.atomicFor = { throw java.io.IOException("disk full") }
+            controller.destroy()
+            Thread.sleep(300)
+        } finally {
+            NightNoiseStore.atomicFor = saved
+        }
+        assertFalse("a failed write must not leave the session open", NightNoiseService.active)
+    }
 }

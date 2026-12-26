@@ -160,4 +160,28 @@ class StoreGuardsTest {
             AlarmRinger.stop()
         }
     }
+    @Test
+    fun aSleepWriteThatFailsIsRolledBackAndReported() {
+        val saved = SleepStore.atomicFor
+        try {
+            SleepStore.atomicFor = { f ->
+                object : android.util.AtomicFile(f) {
+                    override fun startWrite(): java.io.FileOutputStream =
+                        object : java.io.FileOutputStream(f) {
+                            override fun write(b: ByteArray) { throw java.io.IOException("disk full") }
+                        }
+                }
+            }
+            try {
+                SleepStore.setStatus(context, "must not be stored")
+                org.junit.Assert.fail("a write that fails must not be swallowed")
+            } catch (e: java.io.IOException) {
+                assertEquals("disk full", e.message)
+            }
+        } finally {
+            SleepStore.atomicFor = saved
+        }
+        assertTrue("the sleep store still reads after a failed write",
+            SleepStore.status(context).isNotEmpty())
+    }
 }

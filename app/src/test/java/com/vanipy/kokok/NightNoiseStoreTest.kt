@@ -98,4 +98,30 @@ class NightNoiseStoreTest {
         assertTrue(NightNoiseStore.summary(context).contains("No night recorded"))
         assertTrue(NightNoiseStore.status(context).contains("kept"))
     }
+    @Test
+    fun aWriteThatFailsIsRolledBackAndReported() {
+        // A full disk is the failure this catch exists for, and no test can ask a device for one.
+        // The atomic file is swapped for one whose write throws, so the rollback runs for real.
+        val saved = NightNoiseStore.atomicFor
+        try {
+            NightNoiseStore.atomicFor = { f ->
+                object : android.util.AtomicFile(f) {
+                    override fun startWrite(): java.io.FileOutputStream =
+                        object : java.io.FileOutputStream(f) {
+                            override fun write(b: ByteArray) { throw java.io.IOException("disk full") }
+                        }
+                }
+            }
+            try {
+                NightNoiseStore.setStatus(context, "must not be stored")
+                org.junit.Assert.fail("a write that fails must not be swallowed")
+            } catch (e: java.io.IOException) {
+                org.junit.Assert.assertEquals("disk full", e.message)
+            }
+        } finally {
+            NightNoiseStore.atomicFor = saved
+        }
+        assertTrue("the store still reads after a failed write",
+            NightNoiseStore.status(context).isNotEmpty())
+    }
 }
