@@ -117,6 +117,18 @@ public class FeedModelTest {
     }
 
     @Test
+    public void refusesAFeedVersionItDoesNotKnow() {
+        // A feed written by a newer app carries fields this one would silently drop, so the
+        // version gate is the whole protection against reading it wrong.
+        try {
+            FeedModel.parse("{\"v\":2,\"rev\":1,\"alarms\":[]}");
+            fail("a feed from a newer format must not be read");
+        } catch (org.json.JSONException expected) {
+            assertEquals("unsupported feed version", expected.getMessage());
+        }
+    }
+
+    @Test
     public void explicitFeedRemovalStillCancelsSnoozedFeedAlarm() {
         Map<String, FeedStore.StoredAlarm> stored = new HashMap<>();
         stored.put("s", new FeedStore.StoredAlarm("s", "wake", 9000, 9, "scheduled", false, true));
