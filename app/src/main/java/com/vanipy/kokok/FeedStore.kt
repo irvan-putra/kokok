@@ -58,25 +58,6 @@ object FeedStore {
         AlarmBootMirror.saveAlarms(context, obj.toString())
     }
 
-    private fun alarmJson(a: StoredAlarm): JSONObject = JSONObject()
-        .put("id", a.id)
-        .put("label", a.label)
-        .put("atMillis", a.atMillis)
-        .put("snooze", a.snooze)
-        .put("status", a.status)
-        .put("local", a.local)
-        .put("snoozed", a.snoozed)
-
-    private fun alarmFrom(o: JSONObject): StoredAlarm = StoredAlarm(
-        o.getString("id"),
-        o.optString("label", ""),
-        o.getLong("atMillis"),
-        o.optInt("snooze", 9),
-        o.getString("status"),
-        o.optBoolean("local", false),
-        o.optBoolean("snoozed", false),
-    )
-
     /**
      * Ids of alarms cleared from history. Ids only, capped, never shown in the
      * app: they exist so a feed that still lists one cannot ring it again.
