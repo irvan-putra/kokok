@@ -80,6 +80,16 @@ class SleepProviderTest {
     }
 
     @Test
+    fun registeringWithNoCallbackIsAllowed() {
+        // register()'s second parameter has a default, so a call that leaves it out goes through
+        // the synthetic bridge Kotlin generates. Every test and every caller passed the lambda
+        // explicitly, which left that bridge as the only unreached line in the function.
+        SleepStore.setEnabled(context, true)
+        SleepMonitoring.register(context)
+        assertTrue(SleepStore.status(context).isNotEmpty())
+    }
+
+    @Test
     fun unregisteringDoesNotThrowWhenTheProviderNeverAnswers() {
         SleepStore.setEnabled(context, false)
         // The provider's task neither succeeds nor fails without Play services, so its callback is
