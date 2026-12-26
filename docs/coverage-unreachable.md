@@ -29,6 +29,23 @@ so a test can provoke it, and until that is done they are counted as blocked, no
 - `CountdownLayout.kt` 41-42 and 55. The two catches that turn a `RemoteViews` that could not be
   built or written into a null, which the notification path already handles by not showing it.
 
+## Needs Google Play services
+
+- `SleepMonitoring.kt` 40-54 and 56. Everything past the `unavailable()` and permission checks in
+  `register()`. A JVM test has no Google Play services, so `unavailable()` returns a message and
+  the function always takes the early return; reaching the rest means faking
+  `GoogleApiAvailability`, which nothing in this repository does. The same reason leaves the
+  subscription callbacks in `unregister()` and the restore receiver's provider path uncovered
+  (66-68, 78, 80-81, 91-97).
+
+## A line the gate counts that is not a line
+
+- `SleepMonitoring.kt` 33. That is `fun register(c: Context, done: () -> Unit = {})`, the
+  declaration of the function. Kotlin emits no instructions for it, so no execution can ever mark
+  it covered, and the gate counts it because it has no covered instruction. This is a property of
+  the gate rather than of this file, and it will be true of every Kotlin function declaration line
+  in every repository the gate covers. It is recorded here rather than worked around.
+
 ## Not yet classified
 
 `MainActivity.kt`, `SleepMonitoring.kt`, the service classes and the receivers are not listed
