@@ -56,6 +56,19 @@ jobs:
             app/build/reports/jacoco/**
           if-no-files-found: warn
           retention-days: 7
+      - name: Keep the test results the report came from
+        # The per-class XML is what says whether a class the report calls uncovered was even
+        # run. Without it a figure like SyncJobService.kt's zero of five cannot be checked
+        # against the run that produced it, so nobody can tell a real gap from a report that
+        # disagrees with its own tests. Uploaded with the same always() as the report.
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: kokok-test-results-${{ github.sha }}
+          path: |
+            app/build/test-results/testDebugUnitTest/**
+          if-no-files-found: warn
+          retention-days: 7
       - name: Record this run's coverage in the repository
         # The history lives where the work does: each repository with a gate writes its own
         # point in its own run, and patuh reads those public files. One point per run, keyed on
