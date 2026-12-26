@@ -142,7 +142,7 @@ public class ReminderModelTest {
         assertFalse(a.sameAs(c));
     }
     @Test
-    public void aCheckinThatAllowsSeveralADayKeepsItsSlotsInTheRecord() {
+    public void aCheckinThatAllowsSeveralADayKeepsItsSlotsInTheRecord() throws Exception {
         // The extras are what the checkin's second and third completion are keyed on. Dropping
         // them on the way back out would silently turn a multi-slot checkin into a plain one.
         ReminderModel.Reminder r = new ReminderModel.Reminder(
