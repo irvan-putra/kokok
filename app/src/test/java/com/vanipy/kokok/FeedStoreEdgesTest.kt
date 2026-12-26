@@ -45,6 +45,19 @@ class FeedStoreEdgesTest {
     }
 
     @Test
+    fun theAlarmGuardStillReadsTheOlderObjectFormat() {
+        // 0.5.1 wrote id -> time pairs into this preference. The times were dropped, but the
+        // ids are what stops a cleared alarm from ringing again, so the old shape still counts.
+        val prefs = context.getSharedPreferences("feed", Context.MODE_PRIVATE)
+        prefs.edit().putString("alarmTombstones", "{\"cleared-a\":1700000000000,\"cleared-b\":1700000060000}").commit()
+        try {
+            assertEquals(setOf("cleared-a", "cleared-b"), FeedStore.alarmGuard(context))
+        } finally {
+            prefs.edit().remove("alarmTombstones").commit()
+        }
+    }
+
+    @Test
     fun anEmptyStoreAnswersWithItsDefaults() {
         assertEquals("", context.feedUrl)
         assertEquals("", context.lastSyncStatus)
