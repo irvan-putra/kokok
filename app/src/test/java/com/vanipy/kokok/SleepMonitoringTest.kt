@@ -132,7 +132,7 @@ class SleepMonitoringTest {
     }
     @Test fun registerWithoutThePermissionSaysSoAndFinishes() {
         SleepStore.setEnabled(c, true)
-        org.robolectric.Shadows.shadowOf(c).denyPermissions(android.Manifest.permission.ACTIVITY_RECOGNITION)
+        org.robolectric.Shadows.shadowOf(RuntimeEnvironment.getApplication()).denyPermissions(android.Manifest.permission.ACTIVITY_RECOGNITION)
         var finished = false
         SleepMonitoring.register(c) { finished = true }
         assertTrue("register must call back even when it does nothing", finished)
@@ -144,7 +144,7 @@ class SleepMonitoringTest {
 
     @Test fun registerWithThePermissionButNoProviderSaysSoAndFinishes() {
         SleepStore.setEnabled(c, true)
-        org.robolectric.Shadows.shadowOf(c).grantPermissions(android.Manifest.permission.ACTIVITY_RECOGNITION)
+        org.robolectric.Shadows.shadowOf(RuntimeEnvironment.getApplication()).grantPermissions(android.Manifest.permission.ACTIVITY_RECOGNITION)
         var finished = false
         SleepMonitoring.register(c) { finished = true }
         assertTrue("register must call back when the provider cannot be reached", finished)
