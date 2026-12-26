@@ -29,9 +29,12 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
+      # No Gradle wrapper in this repository: the version comes from the runner setup, pinned to
+      # the one this repository's other workflows use, so the gate builds the same Gradle as they do.
       - uses: gradle/actions/setup-gradle@v4
-      - run: chmod +x ./gradlew
+        with:
+          gradle-version: "8.7"
       - name: Unit tests and the JaCoCo report
-        run: ./gradlew --no-daemon :app:testDebugUnitTest :app:jacocoTestReport
+        run: gradle --no-daemon :app:testDebugUnitTest :app:jacocoTestReport
       - name: Coverage gate
         run: python3 tools/coverage-ratchet.py
