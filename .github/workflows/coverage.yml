@@ -41,7 +41,7 @@ jobs:
         run: gradle --no-daemon :app:testDebugUnitTest
       - name: The JaCoCo report, whatever the tests did
         if: always()
-        run: gradle --no-daemon :app:jacocoTestReport
+        run: gradle --no-daemon :app:jacocoTestReport -x testDebugUnitTest
       - name: Coverage gate
         if: always()
         run: python3 tools/coverage-gate.py
