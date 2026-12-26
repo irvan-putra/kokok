@@ -104,6 +104,55 @@ def read_report(path):
     return totals, product, skipped, native, files
 
 
+def uncovered_lines(path):
+    """What this repository's own files leave unexecuted, per file.
+
+    A failing gate that only says "163 lines" leaves the reader to find them. The report already
+    carries them, so the failure names them, file by file, as ranges.
+
+    Two numbers per file, labelled, because they answer different questions and are not the same
+    number: the LINE counter is the gate's own figure, a line no test reached at all, while a line
+    with missed instructions but a covered line was entered and left part of its work undone - a
+    branch or an operand. The first is the gate number, the second is the work list.
+    """
+    root = ET.parse(path).getroot()
+    out = {}
+    for pkg in root.iter("package"):
+        pkg_name = pkg.get("name", "")
+        for sf in pkg.iter("sourcefile"):
+            name = sf.get("name", "")
+            if not own_source(pkg_name, name) or native_only(pkg_name, name):
+                continue
+            lines = []
+            partial = []
+            for el in sf.iter("line"):
+                nr = int(el.get("nr"))
+                missed_lines = int(el.get("mi") or 0)
+                if missed_lines == 0:
+                    continue
+                covered = int(el.get("ci") or 0)
+                if covered == 0:
+                    lines.append(nr)
+                else:
+                    partial.append(nr)
+            if lines or partial:
+                out[pkg_name + "/" + name] = (sorted(lines), sorted(partial))
+    return out
+
+
+def as_ranges(numbers):
+    ranges = []
+    start = previous = numbers[0]
+    for n in numbers[1:]:
+        if n == previous + 1:
+            previous = n
+            continue
+        ranges.append(str(start) if start == previous else f"{start}-{previous}")
+        start = previous = n
+    ranges.append(str(start) if start == previous else f"{start}-{previous}")
+    return ", ".join(ranges)
+
+
 def line(label, counts):
     missed, covered = counts[label]
     total = missed + covered
@@ -152,6 +201,12 @@ def main():
             "Both figures are required at 100 - every file this repository writes, tests included, "
             "and the product on its own: write the test, or delete the code a test cannot reach."
         )
+        print("what the gate counts, and the wider work list, per file:")
+        for name, (lines, partial) in sorted(uncovered_lines(args.report).items()):
+            if lines:
+                print(f"  {name}: lines no test reaches: {as_ranges(lines)}")
+            if partial:
+                print(f"  {name}: lines reached only in part: {as_ranges(partial)}")
         return 1
     print("coverage gate ok: every measure is fully covered, in both figures")
     return 0
