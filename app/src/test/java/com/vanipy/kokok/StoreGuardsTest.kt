@@ -173,7 +173,7 @@ class StoreGuardsTest {
                 }
             }
             try {
-                SleepStore.setStatus(context, "must not be stored")
+                SleepStore.status(context, "must not be stored")
                 org.junit.Assert.fail("a write that fails must not be swallowed")
             } catch (e: java.io.IOException) {
                 assertEquals("disk full", e.message)
