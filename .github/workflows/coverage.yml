@@ -45,6 +45,17 @@ jobs:
       - name: Coverage gate
         if: always()
         run: python3 tools/coverage-gate.py
+      - name: Keep the coverage report the gate read
+        # The XML the gate judged, kept whatever the run did: without it nobody can tell a
+        # line that is really missing from a report that disagrees with its own run.
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: kokok-coverage-${{ github.sha }}
+          path: |
+            app/build/reports/jacoco/**
+          if-no-files-found: warn
+          retention-days: 7
       - name: Record this run's coverage in the repository
         # The history lives where the work does: each repository with a gate writes its own
         # point in its own run, and patuh reads those public files. One point per run, keyed on
