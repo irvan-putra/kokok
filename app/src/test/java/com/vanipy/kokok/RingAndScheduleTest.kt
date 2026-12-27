@@ -84,6 +84,19 @@ class RingAndScheduleTest {
     }
 
     @Test
+    fun aChangedDefinitionReplacesTheStoredOne() {
+        // The same id with a different label is a change: the store has to take the new one, or
+        // the phone keeps ringing for a reminder the feed has already reworded.
+        ReminderScheduler.applyFeed(context, listOf(reminder("kept", label = "stand up")))
+        assertEquals("stand up", ReminderStore.defs(context)["kept"]?.label)
+
+        ReminderScheduler.applyFeed(context, listOf(reminder("kept", label = "stretch")))
+
+        assertEquals("the changed label is the one that is kept",
+            "stretch", ReminderStore.defs(context)["kept"]?.label)
+    }
+
+    @Test
     fun aReminderWithNoUpcomingOccurrenceIsCanceledInsteadOfScheduled() {
         val done = reminder("done")
         ReminderStore.saveDefs(context, mapOf("done" to done))

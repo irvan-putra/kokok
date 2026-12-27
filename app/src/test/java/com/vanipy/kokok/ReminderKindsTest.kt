@@ -174,6 +174,27 @@ class ReminderKindsTest {
     }
 
     @Test
+    fun aCheckinKeepsItsLimitsThroughTheStore() {
+        // toJson only writes the limits when there is something to write, so each of the three
+        // ways a check-in can differ from a plain one has to survive a round trip on its own:
+        // more than one a day, a cooldown with one a day, and named slots with one a day.
+        val cases = listOf(
+            """{"id":"many","label":"Teeth","kind":"checkin","per_day":3}""",
+            """{"id":"gap","label":"Walk","kind":"checkin","per_day":1,"min_gap_minutes":240}""",
+            """{"id":"slot","label":"Water","kind":"checkin","per_day":1,"slots":["morning"]}""",
+            // and the plain one, which has nothing to write at all
+            """{"id":"plain","label":"Duolingo","kind":"checkin"}""",
+        )
+        for (json in cases) {
+            val before = parse(json)
+            val after = parse(ReminderModel.toJson(before).toString())
+            assertEquals("per_day for ${before.id}", before.perDay, after.perDay)
+            assertEquals("min_gap for ${before.id}", before.minGapMinutes, after.minGapMinutes)
+            assertEquals("slots for ${before.id}", before.slots, after.slots)
+        }
+    }
+
+    @Test
     fun aCheckinRefusesNonsenseSettings() {
         for (bad in listOf(
             """{"id":"c","kind":"checkin","per_day":0}""",
