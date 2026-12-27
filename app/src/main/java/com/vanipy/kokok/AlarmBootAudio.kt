@@ -74,7 +74,9 @@ object AlarmBootAudio {
         if (unlocked(c)) player.setDataSource(c, AlarmSound.playbackUri(c))
         else {
             val f = checkNotNull(lockedFile(c)) { "Chosen tone unavailable before unlock" }
-            java.io.FileInputStream(f).use { player.setDataSource(it.fd) }
+            // The path, not the descriptor: the file is this app's own private copy, and a path is
+            // what the player and the tests both name it by.
+            player.setDataSource(f.absolutePath)
         }
     }
 }

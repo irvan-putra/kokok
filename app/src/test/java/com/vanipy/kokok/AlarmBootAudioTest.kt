@@ -48,4 +48,20 @@ class AlarmBootAudioTest {
   um.setUserUnlocked(false)
   assertNull(AlarmBootAudio.lockedFile(c))
  }
+ @Test fun theLockedPlayerReadsTheCachedToneFromDisk() {
+  val c=RuntimeEnvironment.getApplication() as Context
+  val um=shadowOf(c.getSystemService(UserManager::class.java));um.setUserUnlocked(true)
+  val uri=Uri.parse("content://synthetic/alarm/locked")
+  shadowOf(c.contentResolver).registerInputStream(uri,java.io.ByteArrayInputStream(byteArrayOf(7,8,9)))
+  AlarmSound.save(c,uri)
+  um.setUserUnlocked(false)
+  assertNotNull(AlarmBootAudio.lockedFile(c))
+  org.robolectric.shadows.ShadowMediaPlayer.addMediaInfo(
+   org.robolectric.shadows.util.DataSource.toDataSource(AlarmBootAudio.lockedFile(c)!!.absolutePath),
+   org.robolectric.shadows.ShadowMediaPlayer.MediaInfo(1000, 0))
+  val player=android.media.MediaPlayer()
+  AlarmBootAudio.setDataSource(c,player)
+  assertNotNull("the locked player plays the cached copy, not a provider", shadowOf(player).dataSource)
+  player.release()
+ }
 }
