@@ -62,6 +62,10 @@ class AlarmBootAudioTest {
   val player=android.media.MediaPlayer()
   AlarmBootAudio.setDataSource(c,player)
   assertNotNull("the locked player plays the cached copy, not a provider", shadowOf(player).dataSource)
+  // Set, then actually played: a source that cannot start is the same failure as no source.
+  player.prepare()
+  player.start()
+  assertTrue("the locked tone has to be playing, not just selected", player.isPlaying)
   player.release()
  }
 }
