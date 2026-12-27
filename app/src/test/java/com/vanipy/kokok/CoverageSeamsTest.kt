@@ -73,4 +73,19 @@ class CoverageSeamsTest {
 
         assertEquals("Sleep provider unavailable. Alarms unchanged.", reason)
     }
+
+    @Test
+    fun openingTheSnoringModelEitherLoadsItOrSaysItCannot() {
+        // On a phone the bundled model loads; on this machine the runtime may refuse it. Either
+        // way it answers, and a failure is null rather than an exception into the night session.
+        val opened = YamnetSnoreClassifier.open(context)
+        try {
+            if (opened != null) {
+                val score = opened.score(FloatArray(NightNoiseModel.WINDOW))
+                assertTrue("a loaded model answers with a score in 0..1, got $score", score in 0f..1f)
+            }
+        } finally {
+            opened?.close()
+        }
+    }
 }

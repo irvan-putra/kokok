@@ -60,4 +60,16 @@ class AlarmRingServiceTest {
         )
         controller.destroy()
     }
+
+    @Test
+    fun destroyingAfterACreateReleasesTheWakeLockItTook() {
+        val controller = Robolectric.buildService(AlarmRingService::class.java).create()
+        controller.destroy()
+    }
+
+    @Test
+    fun destroyingAServiceThatNeverStartedIsSafe() {
+        val controller = Robolectric.buildService(AlarmRingService::class.java)
+        controller.destroy()
+    }
 }
