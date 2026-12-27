@@ -51,6 +51,20 @@ public class NightNoiseModelTest {
         assertEquals(-20.0, s.loudestDb, 0.0001);
     }
 
+    @Test public void aMissingMinuteEndsTheRunAndTheNextLoudMinuteStartsAnother() {
+        // The aggregator leaves a minute out when there was no audio to measure. Two loud minutes
+        // either side of the hole are not consecutive, so the run breaks even though both of them
+        // are loud and no quiet minute was recorded between them.
+        List<NightNoiseModel.Minute> l = new ArrayList<>();
+        for (int i = 0; i < 6; i++) l.add(new NightNoiseModel.Minute(i, -60, -55));
+        l.add(new NightNoiseModel.Minute(6, -40, -30));
+        l.add(new NightNoiseModel.Minute(9, -41, -28));
+        for (int i = 10; i < 20; i++) l.add(new NightNoiseModel.Minute(i, -60, -55));
+        NightNoiseModel.Stats s = NightNoiseModel.summarize(l);
+        assertEquals(2, s.louderPeriods);
+        assertEquals(2, s.louderMinutes);
+    }
+
     @Test public void aNightThatIsLoudThroughoutHasNoLoudPeriods() {
         // Loudness is measured against the night's own median, so a night that is uniformly loud
         // has nothing standing out from it and no period is counted.

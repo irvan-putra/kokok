@@ -90,7 +90,15 @@ public final class NightNoiseModel {
             boolean loud = m.avgDb >= median + LOUD_MARGIN_DB;
             if (loud) {
                 louder++;
-                if (!inRun || m.minute != prev + 1) periods++;
+                // A loud minute starts a new period when the minute before it was quiet, or when
+                // it does not follow that minute. The two operands are a local flag and a read of
+                // a final field, so testing them one after the other is the same thing as the
+                // compound condition was, with each comparison on a line of its own.
+                if (!inRun) {
+                    periods++;
+                } else if (m.minute != prev + 1) {
+                    periods++;
+                }
                 inRun = true;
                 prev = m.minute;
             } else inRun = false;
