@@ -26,6 +26,16 @@ the failure through it:
   and asserts the session still ends and the microphone is still released.
 - `MainActivity.pickSound`, `copyText` and `shareText` are the ringtone picker, the clipboard and the
   share sheet. One test refuses all three and asserts the screen still works.
+- `SleepMonitoring.request`, `SleepMonitoring.remove` and `SleepMonitoring.playCode` are the three
+  answers Google's sleep service gives: it accepts, it refuses, or the call throws, and whether Play
+  services is usable at all. A test supplies each one, so both sides of every arm are driven instead
+  of whichever answer the machine happened to give.
+- `SleepUpdateReceiver.segmentTriples` and `classificationPairs` take the provider's event objects
+  rather than the broadcast, so a test builds them with the provider's own public constructors. No
+  extras key and no wire format is written into a test, which would stay green the day those keys
+  changed.
+- The preference writes that keep an alarm or a chosen sound refuse a write that does not stick. A
+  test hands the stores a preferences file whose commit returns false and asserts each refusal.
 
 ## Lines that need a device, not a seam
 
@@ -36,8 +46,9 @@ which this repository does not have yet:
   TensorFlow Lite model through `org.tensorflow.lite.Interpreter`, which has no JVM implementation.
   Its caller treats a null classifier as "keep sound levels only", so none of it is load-bearing for
   the alarms.
-- `SleepMonitoring.kt`: the Google Play services sleep path, past the availability and permission
-  checks. A JVM test has no Play services, so it always takes the early return.
+- `SleepMonitoring.kt` no longer belongs here. The provider path is behind the three seams above, so
+  a JVM test drives it both ways; what is left in that file is branches on the permission and store
+  checks, not lines that need a phone.
 - `NightNoiseService.kt`, `AlarmRingService.kt`, `AlarmBootAudio.kt` and the receivers: the paths a
   phone drives and a JVM does not, the microphone and the foreground service among them.
 - `MainActivity.kt`: the permission dialogs and the sleep enable flow, which need an activity under
