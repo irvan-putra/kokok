@@ -20,6 +20,13 @@ object AlarmBootAudio {
     private fun metadata(c: Context) = dc(c).getSharedPreferences("alarm-tone-cache", 0)
     private fun hash(bytes: ByteArray) = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
 
+    /**
+     * The bytes behind the chosen tone. Named so a test can supply them: a real content provider is
+     * not something a JVM test can stand up, and the caching arms are worth driving for real.
+     */
+    internal var openTone: (Context, android.net.Uri) -> java.io.InputStream? =
+        { c, uri -> c.contentResolver.openInputStream(uri) }
+
     @Synchronized fun refresh(c: Context) {
         if (!unlocked(c)) return
         val selected = AlarmSound.playbackUri(c)
@@ -32,7 +39,7 @@ object AlarmBootAudio {
         var output: java.io.FileOutputStream? = null
         try {
             require(actual != null && actual.scheme == "content")
-            val bytes = c.contentResolver.openInputStream(actual)!!.use { input ->
+            val bytes = openTone(c, actual)!!.use { input ->
                 val buffer = java.io.ByteArrayOutputStream()
                 val chunk = ByteArray(8192)
                 while (true) {

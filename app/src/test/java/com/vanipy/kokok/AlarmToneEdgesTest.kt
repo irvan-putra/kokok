@@ -25,6 +25,10 @@ class AlarmToneEdgesTest {
 
     private fun toneFile() = java.io.File(context.createDeviceProtectedStorageContext().filesDir, "alarm-tone.bin")
 
+    /** The cache's own record lives in the direct-boot store, not in the alarm-sound preference. */
+    private fun metaPrefs() =
+        context.createDeviceProtectedStorageContext().getSharedPreferences("alarm-tone-cache", 0)
+
     @Before
     fun reset() {
         soundPrefs().edit().clear().commit()
@@ -34,6 +38,7 @@ class AlarmToneEdgesTest {
     @After
     fun resetAgain() {
         soundPrefs().edit().clear().commit()
+        metaPrefs().edit().clear().commit()
         toneFile().delete()
     }
 
@@ -48,9 +53,8 @@ class AlarmToneEdgesTest {
         val cached = toneFile()
         assertTrue("a tone that could not be cached must not be left on disk",
             cached == null || !cached.exists())
-        assertFalse("and nothing may claim it was cached",
-            soundPrefs().getString("resolved", null) != null &&
-                soundPrefs().getString("resolved", "") == "file:///nowhere/tone.mp3")
+        assertTrue("and nothing may claim it was cached",
+            metaPrefs().getString("resolved", null) == null)
     }
 
     @Test
@@ -61,5 +65,48 @@ class AlarmToneEdgesTest {
 
         assertTrue("a chosen sound with no title still has to read as a choice, got: $label",
             label == "chosen device alarm sound" || label.isNotEmpty())
+    }
+
+    @Test
+    fun aToneThatCachesCleanlyIsKeptForLockedBoot() {
+        val original = AlarmBootAudio.openTone
+        AlarmBootAudio.openTone = { _, _ -> java.io.ByteArrayInputStream(byteArrayOf(7, 7, 7, 7)) }
+        soundPrefs().edit().putString("uri", "content://test/tone").commit()
+        try {
+            AlarmBootAudio.refresh(context)
+
+            val cached = toneFile()
+            assertTrue("a tone that reads cleanly has to be kept", cached.exists() && cached.length() == 4L)
+            assertTrue("and its record has to name what was kept",
+                metaPrefs().getString("sha256", "")!!.isNotEmpty())
+        } finally {
+            AlarmBootAudio.openTone = original
+        }
+    }
+
+    @Test
+    fun aToneWhoseBytesRunOutMidReadLeavesNothingBehind() {
+        val original = AlarmBootAudio.openTone
+        // Reads a little, then fails: the failure happens after the cache file was opened.
+        AlarmBootAudio.openTone = { _, _ ->
+            object : java.io.InputStream() {
+                private var served = 0
+                override fun read(): Int {
+                    if (served++ < 4) return 1
+                    throw java.io.IOException("the tone stopped mid-read")
+                }
+            }
+        }
+        soundPrefs().edit().putString("uri", "content://test/tone").commit()
+        try {
+            AlarmBootAudio.refresh(context)
+
+            val cached = toneFile()
+            assertTrue("a half-read tone must not be left behind", !cached.exists())
+            assertTrue("and nothing may claim it was cached",
+                metaPrefs().getString("sha256", null) == null)
+        } finally {
+            AlarmBootAudio.openTone = original
+        }
     }
 }
