@@ -106,8 +106,11 @@ class PairingDialogTest {
             .setAction(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, config)
         val activity = Robolectric.buildActivity(MainActivity::class.java, share)
             .create().start().resume().visible().get()
-        var ran = false
-        activity.firstSync = { ran = true }
+        // Written by the thread the pairing starts and read here: an atomic, not a plain var, or
+        // the read is a race and this test fails on a machine whose threads are scheduled
+        // differently from the one it was written on.
+        val ran = java.util.concurrent.atomic.AtomicBoolean(false)
+        activity.firstSync = { ran.set(true) }
 
         val dialog = org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog()
         assertNotNull("the review has to appear for a shared configuration", dialog)
@@ -115,10 +118,10 @@ class PairingDialogTest {
         dialog!!.getButton(DialogInterface.BUTTON_POSITIVE).performClick()
 
         val deadline = System.currentTimeMillis() + 10_000
-        while (System.currentTimeMillis() < deadline && !ran) Thread.sleep(50)
+        while (System.currentTimeMillis() < deadline && !ran.get()) Thread.sleep(50)
         org.robolectric.shadows.ShadowLooper.idleMainLooper()
 
-        assertTrue("the first sync has to be attempted", ran)
+        assertTrue("the first sync has to be attempted", ran.get())
         assertTrue("a sync that did not throw is not a failure, got: " + context.lastSyncStatus,
             !context.lastSyncStatus.startsWith("paired; first sync failed"))
     }
