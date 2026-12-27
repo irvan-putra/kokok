@@ -63,6 +63,19 @@ for d in ['/data/user/0/com.vanipy.kokok/shared_prefs']:
     print('seeded pairing state in', d)
 PYSEED
 
+# The test-alarm button lives on the alarms screen (renderAlarms in MainActivity.kt),
+# which is reached from the "alarms" entry on the home screen. After the front screen
+# became one thing at a time, that label is no longer on the screen the script stands
+# on, so go there first - and only if the button is not already in front of us, because
+# MainActivity is singleTop and a second am start does not reset the section.
+tap_alarms_screen() {
+  adb shell uiautomator dump /data/local/tmp/uitap.xml >/dev/null 2>&1 || true
+  if ! adb shell cat /data/local/tmp/uitap.xml 2>/dev/null | grep -q 'test alarm (rings in 60 s)'; then
+    python3 tools/uitap.py "alarms"
+    sleep 1
+  fi
+}
+
 # --- launch: native-pixel main screen + feed sync schedules alarm ---
 adb shell am start -n com.vanipy.kokok/.MainActivity
 sleep 5
@@ -102,6 +115,7 @@ if grep -q 'tag=\*walarm\*:com.vanipy.kokok.RING' active-feed-canceled.txt; then
 adb shell dumpsys alarm | grep -B1 -A3 'ci-feed-1' > feed-canceled.txt || echo "ci-feed-1 not in dumpsys (expected after cancel)" > feed-canceled.txt
 adb exec-out screencap -p > after-cancel.png
 adb shell dumpsys alarm | grep -A2 com.vanipy.kokok || true
+tap_alarms_screen
 python3 tools/uitap.py "test alarm (rings in 60 s)"
 sleep 75
 adb exec-out screencap -p > ringing.png
@@ -169,6 +183,7 @@ adb shell appops set com.vanipy.kokok SCHEDULE_EXACT_ALARM allow || true
 # reboot: set a fresh test alarm, reboot, verify OS kept/rescheduled it
 adb shell am start -n com.vanipy.kokok/.MainActivity
 sleep 3
+tap_alarms_screen
 python3 tools/uitap.py "test alarm (rings in 60 s)"
 adb reboot
 for i in $(seq 1 60); do
