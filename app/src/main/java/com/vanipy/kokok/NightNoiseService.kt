@@ -38,7 +38,7 @@ class NightNoiseService : Service() {
             NightNoiseStore.setStatus(this, "Not started: microphone permission or phone unlock missing. Nothing was recorded.")
             stopSelf(); return START_NOT_STICKY
         }
-        val record = try { openRecorder() } catch (e: Exception) { null }
+        val record = try { recorderFactory(this) } catch (e: Exception) { null }
         if (record == null) {
             NightNoiseStore.setStatus(this, "Not started: the microphone is unavailable right now. Nothing was recorded.")
             stopSelf(); return START_NOT_STICKY
@@ -73,11 +73,24 @@ class NightNoiseService : Service() {
             .setOngoing(true)
             .addAction(0, "stop", stop)
             .build()
-        if (Build.VERSION.SDK_INT >= 30) startForeground(NOTIF_ID, notif, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
+        if (sdkInt >= 30) startForeground(NOTIF_ID, notif, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
         else startForeground(NOTIF_ID, notif)
     }
 
-    private fun openRecorder(): AudioRecord? {
+    /** What the listening loop needs from the microphone, so a test can hand it a failing one. */
+    internal interface NightRecorder {
+        fun read(buffer: ShortArray): Int
+        fun stop()
+        fun release()
+    }
+
+    private class MicrophoneRecorder(private val record: AudioRecord) : NightRecorder {
+        override fun read(buffer: ShortArray) = record.read(buffer, 0, buffer.size)
+        override fun stop() { record.stop() }
+        override fun release() { record.release() }
+    }
+
+    private fun openRecorder(): NightRecorder? {
         val min = AudioRecord.getMinBufferSize(RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
         if (min <= 0) return null
         val r = AudioRecord(MediaRecorder.AudioSource.MIC, RATE, AudioFormat.CHANNEL_IN_MONO,
@@ -85,10 +98,10 @@ class NightNoiseService : Service() {
         if (r.state != AudioRecord.STATE_INITIALIZED) { r.release(); return null }
         r.startRecording()
         if (r.recordingState != AudioRecord.RECORDSTATE_RECORDING) { r.release(); return null }
-        return r
+        return MicrophoneRecorder(r)
     }
 
-    private fun loop(record: AudioRecord, start: Long, classifier: SnoreClassifier?) {
+    private fun loop(record: NightRecorder, start: Long, classifier: SnoreClassifier?) {
         val buf = ShortArray(RATE / 2)
         val agg = NightNoiseModel.Aggregator()
         val windower = NightNoiseModel.SnoreWindower()
@@ -97,7 +110,7 @@ class NightNoiseService : Service() {
         var clf = classifier
         try {
             while (running && System.currentTimeMillis() - start < MAX_MS) {
-                val n = record.read(buf, 0, buf.size)
+                val n = record.read(buf)
                 if (n < 0) { reason = "Stopped: the microphone stopped delivering audio."; break }
                 if (n == 0) { Thread.sleep(50); continue }
                 val db = NightNoiseModel.dbfs(buf, n)
@@ -158,6 +171,10 @@ class NightNoiseService : Service() {
         const val EXTRA_SNORE = "snore"
         /** Replaceable in tests; returns null when the snoring model cannot load. */
         @Volatile var classifierFactory: (Context) -> SnoreClassifier? = { YamnetSnoreClassifier.open(it) }
+        /** Replaceable in tests; null is the microphone being unavailable, which the service reports. */
+        @Volatile internal var recorderFactory: (NightNoiseService) -> NightRecorder? = { it.openRecorder() }
+        /** The SDK level the foreground call is chosen by; a phone sets nothing, a test sets 29. */
+        internal var sdkInt: Int = Build.VERSION.SDK_INT
         const val ACTION_STOP = "com.vanipy.kokok.NIGHT_NOISE_STOP"
         private const val NOTIF_ID = 705
         private const val RATE = 16000

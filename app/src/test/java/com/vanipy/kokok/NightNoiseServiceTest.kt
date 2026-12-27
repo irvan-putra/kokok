@@ -5,6 +5,7 @@ import android.content.Intent
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -25,10 +26,13 @@ class NightNoiseServiceTest {
 
     private val context get() = RuntimeEnvironment.getApplication()
     private val originalFactory = NightNoiseService.classifierFactory
+    private val originalRecorderFactory = NightNoiseService.recorderFactory
 
     @After
     fun restore() {
         NightNoiseService.classifierFactory = originalFactory
+        NightNoiseService.recorderFactory = originalRecorderFactory
+        NightNoiseService.sdkInt = android.os.Build.VERSION.SDK_INT
         NightNoiseService.active = false
         NightNoiseStore.clear(context)
     }
@@ -127,5 +131,50 @@ class NightNoiseServiceTest {
             NightNoiseStore.atomicFor = saved
         }
         assertFalse("a failed write must not leave the session open", NightNoiseService.active)
+    }
+
+    private fun failingRecorder() = object : NightNoiseService.NightRecorder {
+        override fun read(buffer: ShortArray): Int = throw IllegalStateException("the microphone stopped")
+        override fun stop() {}
+        override fun release() {}
+    }
+
+    @Test
+    fun aMissingMicrophoneIsReportedAndNothingIsRecorded() {
+        shadowOf(context).grantPermissions(Manifest.permission.RECORD_AUDIO)
+        NightNoiseService.recorderFactory = { null }
+        val controller = start(null)
+        assertTrue(
+            "the screen has to say why nothing was recorded, got: " + NightNoiseStore.status(context),
+            NightNoiseStore.status(context).startsWith("Not started: the microphone is unavailable right now."),
+        )
+        assertTrue(shadowOf(controller.get()).isStoppedBySelf)
+        controller.destroy()
+    }
+
+    @Test
+    fun aMicrophoneThatFailsMidNightEndsTheSessionAndSaysSo() {
+        shadowOf(context).grantPermissions(Manifest.permission.RECORD_AUDIO)
+        NightNoiseService.recorderFactory = { failingRecorder() }
+        val controller = start(null)
+        Thread.sleep(300)
+        assertTrue(
+            "a failed read has to be reported, got: " + NightNoiseStore.status(context),
+            NightNoiseStore.status(context).startsWith("Stopped: listening failed."),
+        )
+        controller.destroy()
+    }
+
+    @Test
+    fun aPhoneBefore30TakesTheOlderForegroundCall() {
+        shadowOf(context).grantPermissions(Manifest.permission.RECORD_AUDIO)
+        NightNoiseService.recorderFactory = { null }
+        NightNoiseService.sdkInt = 29
+        val controller = start(null)
+        assertNotNull(
+            "the service still has to be in the foreground on API 29",
+            shadowOf(controller.get()).lastForegroundNotification,
+        )
+        controller.destroy()
     }
 }
