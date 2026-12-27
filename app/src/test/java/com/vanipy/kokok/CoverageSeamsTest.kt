@@ -88,4 +88,24 @@ class CoverageSeamsTest {
             opened?.close()
         }
     }
+
+    @Test
+    fun aCheckinCoolingOffSaysWhenTheNextOneIsRatherThanTheDay() {
+        // Done once already, and the cooldown that unlocks the next one ends before midnight: the
+        // body counts down to that, not to the end of the day.
+        val tz = java.util.TimeZone.getDefault()
+        val now = System.currentTimeMillis()
+        val today = ReminderModel.dateString(now, tz)
+        val def = ReminderModel.Reminder(
+            "cooling", "check", 9, 0, emptySet(), 5, false,
+            ReminderModel.KIND_CHECKIN, 0, "", "", 3, 30, emptyList(),
+        )
+        val state = ReminderModel.State().also { it.lastMillis[today] = now - 60_000L }
+
+        val body = ReminderReceiver.checkinBody(def, state, now, tz)
+
+        assertTrue("a check-in cooling off reads as the next one, got: ${body.label}",
+            body.label.startsWith("next one"))
+        assertTrue("and it counts down to the cooldown, not the day", body.deadline < ReminderModel.endOfDay(now, tz))
+    }
 }
