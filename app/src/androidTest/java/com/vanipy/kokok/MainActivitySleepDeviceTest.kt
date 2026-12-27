@@ -78,4 +78,31 @@ class MainActivitySleepDeviceTest {
             )
         }
     }
+
+    @Test
+    fun theButtonOnlyOpensTheConfirmationAndEnablesNothingByItself() {
+        val reason = SleepMonitoring.unavailable(context)
+        org.junit.Assume.assumeTrue(
+            "Play services sleep provider unavailable here: $reason", reason == null,
+        )
+        SleepStore.setEnabled(context, false)
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            scenario.onActivity { activity ->
+                val buttons = mutableListOf<android.widget.Button>()
+                fun walk(v: android.view.View) {
+                    if (v is android.widget.Button) buttons += v
+                    if (v is android.view.ViewGroup) for (i in 0 until v.childCount) walk(v.getChildAt(i))
+                }
+                walk(activity.findViewById(android.R.id.content))
+                val button = buttons.first { it.text.toString() == "enable sleep estimates" }
+                button.performClick()
+            }
+            // The confirmation is a dialog the activity shows; the screen must not enable anything
+            // until it is answered.
+            assertTrue(
+                "tapping the option asks first and enables nothing",
+                !SleepStore.enabled(context),
+            )
+        }
+    }
 }

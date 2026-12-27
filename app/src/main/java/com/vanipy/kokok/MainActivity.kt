@@ -489,7 +489,7 @@ class MainActivity : Activity() {
 
         root.addView(button("check for update", topPad = 24) {
             Thread {
-                val u = try { UpdateChecker.check(BuildConfig.VERSION_NAME) } catch (e: Exception) { null }
+                val u = try { checkForUpdate(BuildConfig.VERSION_NAME) } catch (e: Exception) { null }
                 runOnUiThread {
                     if (u == null) Toast.makeText(this, "no newer release found", Toast.LENGTH_SHORT).show()
                     else {
@@ -500,6 +500,12 @@ class MainActivity : Activity() {
             }.start()
         })
     }
+
+    /**
+     * The release check, named so a test can answer it without this app calling github.com: no run
+     * of this repository's checks may reach an external site.
+     */
+    internal var checkForUpdate: (String) -> UpdateChecker.Update? = { UpdateChecker.check(it) }
 
     private fun renderReminders() {
         root.addView(text("reminders", 20f, Color.BLACK, bold = true, topPad = 32))
