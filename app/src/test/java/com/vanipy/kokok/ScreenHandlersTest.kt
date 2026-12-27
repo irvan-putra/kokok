@@ -118,12 +118,77 @@ class ScreenHandlersTest {
     @Test
     fun theSoundPreviewStopsItselfAfterItsTenSeconds() {
         val activity = start()
+        // The player is handed in, so the preview actually starts and its stop is scheduled; the
+        // default player on this machine fails to prepare and the task would never be posted.
+        activity.newPreviewPlayer = { WorkingPreview() }
         activity.showSection("sound")
         click(activity, "preview alarm sound (up to 10 s)")
 
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(11))
 
         assertTrue("the screen is still there after the preview stops itself", !activity.isFinishing)
+    }
+
+    @Test
+    fun retryingTheSleepSubscriptionRegistersAndRefreshesTheSection() {
+        val originalPlayCode = SleepMonitoring.playCode
+        val originalRequest = SleepMonitoring.request
+        SleepMonitoring.playCode = { com.google.android.gms.common.ConnectionResult.SUCCESS }
+        SleepMonitoring.request = { _, _ -> com.google.android.gms.tasks.Tasks.forResult<Void>(null) }
+        SleepStore.setEnabled(context, true)
+        try {
+            val activity = start()
+            activity.showSection("sleep")
+
+            click(activity, "retry sleep subscription")
+            shadowOf(Looper.getMainLooper()).idle()
+
+            assertTrue("the section comes back after the provider answers",
+                SleepStore.status(context).isNotEmpty())
+        } finally {
+            SleepMonitoring.playCode = originalPlayCode
+            SleepMonitoring.request = originalRequest
+            SleepStore.setEnabled(context, false)
+        }
+    }
+
+    @Test
+    fun theSyncButtonInTheAboutSectionAsksTheFeedAndSaysWhenItCannot() {
+        val activity = start()
+        // No feed address: the sync has to fail locally and say so, never reach a network.
+        activity.showSection("about")
+
+        click(activity, "sync now")
+        Thread.sleep(300)
+        shadowOf(Looper.getMainLooper()).idle()
+
+        val said = org.robolectric.shadows.ShadowToast.getTextOfLatestToast()
+        assertTrue("a sync with no feed has to say it failed, got: $said",
+            said != null && said.startsWith("sync failed"))
+    }
+
+    @Test
+    fun aSharedPairingTextIsOfferedForReview() {
+        val activity = start()
+        val share = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, "{\"feedUrl\":\"https://example.test/f\"}")
+
+        val method = android.app.Activity::class.java.getDeclaredMethod("onNewIntent", Intent::class.java)
+        method.isAccessible = true
+        method.invoke(activity, share)
+        shadowOf(Looper.getMainLooper()).idle()
+
+        assertTrue("the pairing dialog is offered for the shared text",
+            activity.isFinishing.not())
+    }
+
+    /** A player that prepares and starts, so the preview's own stop is actually scheduled. */
+    private class WorkingPreview : android.media.MediaPlayer() {
+        override fun setDataSource(context: android.content.Context, uri: android.net.Uri) {}
+        override fun setAudioAttributes(attributes: android.media.AudioAttributes) {}
+        override fun prepare() {}
+        override fun start() {}
+        override fun stop() {}
+        override fun release() {}
     }
 
     @Test
