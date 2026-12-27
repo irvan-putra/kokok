@@ -28,7 +28,7 @@ object SleepMonitoring {
     }
     private fun callback(c: Context): PendingIntent {
         val flags = PendingIntent.FLAG_UPDATE_CURRENT or if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0
-        return PendingIntent.getBroadcast(c, 704, Intent(c, SleepUpdateReceiver::class.java).setAction("com.vanipy.kokok.SLEEP_UPDATE"), flags)
+        return PendingIntent.getBroadcast(c, 704, Intent(c, SleepUpdateReceiver::class.java).setAction(SleepUpdateReceiver.ACTION), flags)
     }
     fun register(c: Context, done: () -> Unit = {}) {
         if (!SleepStore.enabled(c)) { done(); return }
@@ -72,13 +72,31 @@ object SleepMonitoring {
 
 class SleepUpdateReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        if (intent.action != "com.vanipy.kokok.SLEEP_UPDATE" || !SleepStore.enabled(context) || !SleepMonitoring.permission(context)) return
+        if (intent.action != ACTION || !SleepStore.enabled(context) || !SleepMonitoring.permission(context)) return
         try {
-            if (SleepSegmentEvent.hasEvents(intent)) for (e in SleepSegmentEvent.extractEvents(intent))
-                SleepStore.segment(context, e.startTimeMillis, e.endTimeMillis, e.status)
-            if (SleepClassifyEvent.hasEvents(intent)) for (e in SleepClassifyEvent.extractEvents(intent))
-                SleepStore.classification(context, e.timestampMillis, e.confidence)
+            for (s in segments(intent)) SleepStore.segment(context, s.first, s.second, s.third)
+            for (c in classifications(intent)) SleepStore.classification(context, c.first, c.second)
         } catch (e: Exception) { SleepStore.status(context, "Sleep update could not be read; no estimate invented.") }
+    }
+
+    companion object {
+        const val ACTION = "com.vanipy.kokok.SLEEP_UPDATE"
+
+        /**
+         * What the provider put in the broadcast. Google defines the extras and the event types,
+         * so these two reads are the boundary: the loop and the storing below them are ours and
+         * are driven by a test with these replaced.
+         */
+        @Volatile internal var segments: (Intent) -> List<Triple<Long, Long, Int>> = { intent ->
+            if (SleepSegmentEvent.hasEvents(intent))
+                SleepSegmentEvent.extractEvents(intent).map { Triple(it.startTimeMillis, it.endTimeMillis, it.status) }
+            else emptyList()
+        }
+        @Volatile internal var classifications: (Intent) -> List<Pair<Long, Int>> = { intent ->
+            if (SleepClassifyEvent.hasEvents(intent))
+                SleepClassifyEvent.extractEvents(intent).map { it.timestampMillis to it.confidence }
+            else emptyList()
+        }
     }
 }
 
