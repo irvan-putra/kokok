@@ -29,13 +29,14 @@ class NightNoiseServiceTest {
     private val originalRecorderFactory = NightNoiseService.recorderFactory
     private val originalMinBuffer = NightNoiseService.minBufferSize
     private val originalNewAudioRecord = NightNoiseService.newAudioRecord
+    private val originalClock = NightNoiseService.clock
 
     @After
     fun restore() {
         NightNoiseService.classifierFactory = originalFactory
         NightNoiseService.recorderFactory = originalRecorderFactory
         NightNoiseService.sdkInt = android.os.Build.VERSION.SDK_INT
-        NightNoiseService.clock = { System.currentTimeMillis() }
+        NightNoiseService.clock = originalClock
         NightNoiseService.minBufferSize = originalMinBuffer
         NightNoiseService.newAudioRecord = originalNewAudioRecord
         NightNoiseService.active = false
