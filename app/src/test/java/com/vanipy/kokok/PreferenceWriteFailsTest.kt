@@ -173,4 +173,32 @@ class PreferenceWriteFailsTest {
             AlarmBootMirror.sound(contextWithFailing(context, "alarm-boot-mirror", 1))
         }
     }
+
+    @Test
+    fun aCacheRecordThatCannotBeClearedIsRefused() {
+        // The cache invalidates its record before it writes a new one: if that cannot be cleared,
+        // an older tone must not be left looking current.
+        refused("a cache record that could not be cleared", IllegalStateException::class.java) {
+            AlarmBootAudio.refresh(contextWithFailing(context, "alarm-tone-cache", 1))
+        }
+    }
+
+    @Test
+    fun aCacheRecordThatCannotBeWrittenIsRefused() {
+        val originalOpen = AlarmBootAudio.openTone
+        AlarmBootAudio.openTone = { _, _ -> java.io.ByteArrayInputStream(byteArrayOf(1, 2, 3)) }
+        context.getSharedPreferences("alarm_sound", Context.MODE_PRIVATE).edit()
+            .putString("uri", "content://test/tone").commit()
+        try {
+            // The record write is inside the cache's own try: a failure there is cleaned up rather
+            // than thrown, and what has to hold is that no tone is left looking cached.
+            AlarmBootAudio.refresh(contextWithFailing(context, "alarm-tone-cache", 2))
+
+            val tone = java.io.File(context.createDeviceProtectedStorageContext().filesDir, "alarm-tone.bin")
+            assertTrue("a tone whose record could not be written must not be left behind", !tone.exists())
+        } finally {
+            AlarmBootAudio.openTone = originalOpen
+            java.io.File(context.createDeviceProtectedStorageContext().filesDir, "alarm-tone.bin").delete()
+        }
+    }
 }
