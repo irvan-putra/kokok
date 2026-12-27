@@ -124,4 +124,27 @@ class MainActivityReminderTextTest {
         org.junit.Assert.assertNull("a text share with no text opens nothing",
             org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog())
     }
+
+    @Test
+    fun aCheckinAndAQuotaReadAsTheirOwnKindOfLine() {
+        ReminderStore.saveDefs(context, mapOf(
+            "checkin" to ReminderModel.Reminder(
+                "checkin", "walk", 9, 0, emptySet(), 5, false,
+                ReminderModel.KIND_CHECKIN, 0, "", "", 1, 0, emptyList(),
+            ),
+            "quota" to ReminderModel.Reminder(
+                "quota", "water", 9, 0, emptySet(), 5, false,
+                ReminderModel.KIND_QUOTA, 8, today(), today(), 1, 0, emptyList(),
+            ),
+        ))
+
+        val activity = start()
+        (activity as MainActivity).showSection("reminders")
+        val shown = texts(activity)
+
+        assertTrue("a check-in reads as the run it is on, got: $shown",
+            shown.any { it.contains("walk") && it.contains("-day run") })
+        assertTrue("a quota reads as what is collected and when it closes, got: $shown",
+            shown.any { it.contains("water") && it.contains("of 8, closes " + today()) })
+    }
 }
