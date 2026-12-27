@@ -65,4 +65,32 @@ class PairingDialogTest {
             context.lastSyncStatus.startsWith("paired; first sync failed"),
         )
     }
+
+    @Test
+    fun aPairingThatCannotBeSavedIsExplained() {
+        val config = """{"feedUrl":"https://127.0.0.1:1/feed.json","verifyKeyset":${
+            TestTlsServer.fixture("sign-pub.json")
+        }}"""
+        val share = Intent(context, MainActivity::class.java)
+            .setAction(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, config)
+        val activity = Robolectric.buildActivity(MainActivity::class.java, share)
+            .create().start().resume().visible().get()
+        activity.installPairing = { _, _ -> false }
+
+        val dialog = org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog()
+        org.robolectric.shadows.ShadowLooper.idleMainLooper()
+        dialog!!.getButton(DialogInterface.BUTTON_POSITIVE).performClick()
+
+        val deadline = System.currentTimeMillis() + 10_000
+        var toast = org.robolectric.shadows.ShadowToast.getTextOfLatestToast()
+        while (System.currentTimeMillis() < deadline && toast != "Pairing could not be saved") {
+            Thread.sleep(50)
+            // the explanation is posted to the UI thread, so the looper has to be allowed to run
+            org.robolectric.shadows.ShadowLooper.idleMainLooper()
+            toast = org.robolectric.shadows.ShadowToast.getTextOfLatestToast()
+        }
+        assertTrue("a pairing that was not saved has to be said, got: " + toast,
+            toast == "Pairing could not be saved")
+        assertTrue("and nothing is left paired", context.feedUrl.isEmpty())
+    }
 }

@@ -225,6 +225,12 @@ class MainActivity : Activity() {
         }
     }
 
+    /**
+     * The pairing write, named so a test can hand the screen a store that refuses it: the branch
+     * that explains "Pairing could not be saved" is otherwise reachable only by a failing disk.
+     */
+    internal var installPairing: (Context, PairingConfig) -> Boolean = { c, config -> PairingStore.install(c, config) }
+
     private fun reviewPairing(raw: String) {
         val config = try { PairingConfig.parse(raw) } catch (e: Exception) {
             AlertDialog.Builder(this).setTitle("Pairing not imported")
@@ -248,7 +254,7 @@ class MainActivity : Activity() {
                 Thread {
                     synchronized(Sync) {
                         // Keep revision, phone key and alarms. Never clear them on re-pair.
-                        val ok = PairingStore.install(this, config)
+                        val ok = installPairing(this, config)
                         if (!ok) {
                             runOnUiThread { Toast.makeText(this, "Pairing could not be saved", Toast.LENGTH_LONG).show() }
                             return@Thread
@@ -535,13 +541,16 @@ class MainActivity : Activity() {
         soundPreview = null
     }
 
+    /** The preview player, named so a test can hand the screen one whose error listener it can call. */
+    internal var newPreviewPlayer: () -> android.media.MediaPlayer = { android.media.MediaPlayer() }
+
     private fun previewSound() {
         stopSoundPreview()
         if (AlarmRinger.isRinging()) {
             Toast.makeText(this, "Dismiss or snooze the ringing alarm first", Toast.LENGTH_LONG).show()
             return
         }
-        val player = android.media.MediaPlayer()
+        val player = newPreviewPlayer()
         soundPreview = player
         try {
             player.setDataSource(this, AlarmSound.playbackUri(this))
