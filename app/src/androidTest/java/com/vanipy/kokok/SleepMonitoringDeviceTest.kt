@@ -1,0 +1,96 @@
+package com.vanipy.kokok
+
+import android.Manifest
+import android.content.Intent
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import org.junit.After
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+
+/**
+ * The sleep-estimate path on a device: Google Play services is the only thing that answers
+ * `requestSleepSegmentUpdates`, and the physical-activity permission is a real runtime grant, so a
+ * JVM test always takes the early return. These tests take the path past it.
+ *
+ * Each one asserts what the user would see, not that a call returned: a subscription has to end in
+ * a status the screen can show, and the restore receiver has to re-subscribe after an upgrade.
+ */
+@RunWith(AndroidJUnit4::class)
+class SleepMonitoringDeviceTest {
+
+    private val instrumentation get() = InstrumentationRegistry.getInstrumentation()
+    private val context get() = instrumentation.targetContext
+
+    @Before
+    fun grantThePermissionAndTurnTheFeatureOn() {
+        instrumentation.uiAutomation.grantRuntimePermission(
+            context.packageName, Manifest.permission.ACTIVITY_RECOGNITION,
+        )
+        SleepStore.setEnabled(context, true)
+    }
+
+    @After
+    fun turnItOff() {
+        SleepStore.setEnabled(context, false)
+    }
+
+    private fun awaitStatus(vararg prefixes: String): String {
+        val deadline = System.currentTimeMillis() + 30_000
+        var status = SleepStore.status(context)
+        while (System.currentTimeMillis() < deadline) {
+            status = SleepStore.status(context)
+            if (prefixes.any { status.startsWith(it) }) return status
+            Thread.sleep(250)
+        }
+        return status
+    }
+
+    @Test
+    fun subscribingEndsInAStatusTheScreenCanShow() {
+        val done = CountDownLatch(1)
+        SleepMonitoring.register(context) { done.countDown() }
+        assertTrue("the subscription has to report back", done.await(30, TimeUnit.SECONDS))
+        val status = awaitStatus("Subscribed.", "Subscription failed.", "Sleep subscription unavailable.")
+        assertTrue(
+            "the outcome has to be readable on the screen, got: $status",
+            status.startsWith("Subscribed.") || status.startsWith("Subscription failed.") ||
+                status.startsWith("Sleep subscription unavailable."),
+        )
+    }
+
+    @Test
+    fun unsubscribingReportsBackAndLeavesThePhoneOff() {
+        SleepStore.setEnabled(context, false)
+        val done = CountDownLatch(1)
+        SleepMonitoring.unregister(context) { done.countDown() }
+        assertTrue("the removal has to report back", done.await(30, TimeUnit.SECONDS))
+        assertTrue("the feature stays off after removal", !SleepStore.enabled(context))
+    }
+
+    @Test
+    fun anUpdateWithoutTheActionIsIgnored() {
+        val before = SleepStore.status(context)
+        SleepUpdateReceiver().onReceive(context, Intent("com.example.NOT_A_SLEEP_UPDATE"))
+        assertTrue("an unrelated broadcast changes nothing", SleepStore.status(context) == before)
+    }
+
+    @Test
+    fun theRestoreReceiverResubscribesAfterAnUpgrade() {
+        // MY_PACKAGE_REPLACED is a protected broadcast: only the system or a shell may send it,
+        // and instrumentation runs as the app. UiAutomation's shell is the route a phone takes.
+        instrumentation.uiAutomation.executeShellCommand(
+            "am broadcast -a android.intent.action.MY_PACKAGE_REPLACED -n com.vanipy.kokok/.SleepRestoreReceiver",
+        ).close()
+        val status = awaitStatus("Subscribed.", "Subscription failed.", "Sleep subscription unavailable.")
+        assertTrue(
+            "the restore receiver has to re-subscribe and say so, got: $status",
+            status.startsWith("Subscribed.") || status.startsWith("Subscription failed.") ||
+                status.startsWith("Sleep subscription unavailable."),
+        )
+    }
+}
