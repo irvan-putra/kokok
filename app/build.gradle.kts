@@ -77,6 +77,11 @@ dependencies {
 
     androidTestImplementation("androidx.test:runner:1.6.2")
     androidTestImplementation("androidx.test.ext:junit:1.2.1")
+    // The instrumented tests drive real screens: an activity under test, the permission dialog the
+    // system owns, and the receivers a phone dispatches. These are the tools that reach them.
+    androidTestImplementation("androidx.test:core:1.6.1")
+    androidTestImplementation("androidx.test:rules:1.6.1")
+    androidTestImplementation("androidx.test.uiautomator:uiautomator:2.3.0")
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.robolectric:robolectric:4.14.1")
 }
@@ -124,6 +129,26 @@ tasks.register<JacocoReport>("deviceCoverageReport") {
         // Named explicitly: the default is the task's own name, which is not where anything reads it.
         xml.outputLocation.set(layout.buildDirectory.file("reports/jacoco/deviceCoverage/deviceCoverage.xml"))
         html.outputLocation.set(layout.buildDirectory.dir("reports/jacoco/deviceCoverage/html"))
+    }
+}
+
+// One report from both places this app is measured: the JVM tests' execution data and the
+// instrumented run's, dropped into jacoco-parts by the gate job. This task is what makes the gate
+// judge a single figure instead of two: a line a device ran is covered here, and a line neither
+// run reached is still named. It depends on no test task, so the gate job can ask for it after
+// both runs are already done.
+tasks.register<JacocoReport>("mergedCoverageReport") {
+    classDirectories.setFrom(appClasses)
+    sourceDirectories.setFrom(files("src/main/java"))
+    executionData.setFrom(
+        fileTree(layout.buildDirectory.dir("jacoco-parts")) { include("*.exec") },
+    )
+    reports {
+        xml.required.set(true)
+        html.required.set(true)
+        csv.required.set(true)
+        xml.outputLocation.set(layout.buildDirectory.file("reports/jacoco/merged/merged.xml"))
+        html.outputLocation.set(layout.buildDirectory.dir("reports/jacoco/merged/html"))
     }
 }
 
