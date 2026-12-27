@@ -40,7 +40,8 @@ class MainActivity : Activity() {
     private val soundPickerRequest = 37
     private lateinit var root: LinearLayout
     private lateinit var appBar: LinearLayout
-    private var alarmVolumeLabel: TextView? = null
+    // Set by renderHome before anything can refresh it; see the call-site proof in the commit.
+    private lateinit var alarmVolumeLabel: TextView
     private val volumeObserver = object : android.database.ContentObserver(
         android.os.Handler(android.os.Looper.getMainLooper())) {
         override fun onChange(selfChange: Boolean) { refreshAlarmVolume() }
@@ -298,7 +299,7 @@ class MainActivity : Activity() {
         val audio = getSystemService(Context.AUDIO_SERVICE) as AudioManager
         val current = audio.getStreamVolume(AudioManager.STREAM_ALARM)
         val max = audio.getStreamMaxVolume(AudioManager.STREAM_ALARM)
-        alarmVolumeLabel?.text = "$current / $max" + if (current == 0) " (silent)" else ""
+        alarmVolumeLabel.text = "$current / $max" + if (current == 0) " (silent)" else ""
     }
 
     internal enum class Section { HOME, ALARMS, REMINDERS, SOUND, SLEEP, NOISE, PAIRING, ABOUT }
