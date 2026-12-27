@@ -88,6 +88,8 @@ class MainActivitySleepDeviceTest {
         SleepStore.setEnabled(context, false)
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             scenario.onActivity { activity ->
+                // The estimate switch lives inside the sleep section now, not on the front screen.
+                (activity as MainActivity).showSection("sleep")
                 val buttons = mutableListOf<android.widget.Button>()
                 fun walk(v: android.view.View) {
                     if (v is android.widget.Button) buttons += v
