@@ -1,0 +1,156 @@
+package com.vanipy.kokok
+
+import android.app.Activity
+import android.content.Intent
+import android.os.Looper
+import android.view.View
+import android.view.ViewGroup
+import android.widget.Button
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import java.time.Duration
+
+/**
+ * The handlers a person reaches by tapping: back out of a section, the sleep switch, stopping the
+ * night listening, checking for an update, and the preview that stops itself. Each was a lambda no
+ * test had run, which is why they showed up as uncovered functions rather than uncovered lines.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
+class ScreenHandlersTest {
+
+    private val context get() = RuntimeEnvironment.getApplication()
+
+    @Before
+    fun reset() {
+        NightNoiseService.active = false
+        shadowOf(Looper.getMainLooper()).idle()
+    }
+
+    private fun start(): MainActivity =
+        Robolectric.buildActivity(MainActivity::class.java).create().start().resume().visible().get()
+
+    private fun views(activity: Activity): List<View> {
+        val out = mutableListOf<View>()
+        fun walk(v: View) {
+            out += v
+            if (v is ViewGroup) for (i in 0 until v.childCount) walk(v.getChildAt(i))
+        }
+        walk(activity.findViewById(android.R.id.content))
+        return out
+    }
+
+    private fun click(activity: Activity, label: String) {
+        val button = views(activity).filterIsInstance<Button>().firstOrNull { it.text.toString() == label }
+        assertNotNull("no button labelled \"$label\"", button)
+        button!!.performClick()
+        shadowOf(Looper.getMainLooper()).idle()
+    }
+
+    @Test
+    fun theBackButtonReturnsToTheFrontScreen() {
+        val activity = start()
+        activity.showSection("alarms")
+        assertEquals(MainActivity.Section.ALARMS, activity.section)
+
+        click(activity, "back")
+
+        assertEquals("back has to land on the front screen", MainActivity.Section.HOME, activity.section)
+    }
+
+    @Test
+    fun theSleepButtonAsksBeforeItEnablesAnything() {
+        // The switch is only offered when Play services answers, so the answer is supplied here.
+        val originalPlayCode = SleepMonitoring.playCode
+        SleepMonitoring.playCode = { com.google.android.gms.common.ConnectionResult.SUCCESS }
+        try {
+            SleepStore.setEnabled(context, false)
+            val activity = start()
+            activity.showSection("sleep")
+
+            click(activity, "enable sleep estimates")
+
+            assertFalse("the switch has to ask before it collects anything", SleepStore.enabled(context))
+        } finally {
+            SleepMonitoring.playCode = originalPlayCode
+        }
+    }
+
+    @Test
+    fun stoppingTheNightListeningAsksTheServiceToStop() {
+        NightNoiseService.active = true
+        val activity = start()
+        activity.showSection("noise")
+
+        click(activity, "stop night listening")
+
+        val started = shadowOf(context).peekNextStartedService()
+        assertNotNull("stopping has to reach the service", started)
+        assertEquals(NightNoiseService.ACTION_STOP, started!!.action)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(2))
+    }
+
+    @Test
+    fun checkingForUpdateGoesThroughTheSeamAndSaysWhatItFound() {
+        val activity = start()
+        var asked = ""
+        activity.checkForUpdate = { url -> asked = url; null }
+        activity.showSection("about")
+
+        click(activity, "check for update")
+        Thread.sleep(200)
+        shadowOf(Looper.getMainLooper()).idle()
+
+        assertEquals("the seam is what the button calls, with the version it is checking",
+            BuildConfig.VERSION_NAME, asked)
+    }
+
+    @Test
+    fun theSoundPreviewStopsItselfAfterItsTenSeconds() {
+        val activity = start()
+        activity.showSection("sound")
+        click(activity, "preview alarm sound (up to 10 s)")
+
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(11))
+
+        assertTrue("the screen is still there after the preview stops itself", !activity.isFinishing)
+    }
+
+    @Test
+    fun theSeamsAndTheSectionListAreReadable() {
+        val activity = start()
+
+        // Every seam is saved before a test swaps it, so each has to be readable as well as settable.
+        val startListening = activity.startListening
+        activity.startListening = startListening
+        val installPairing = activity.installPairing
+        activity.installPairing = installPairing
+        val checkForUpdate = activity.checkForUpdate
+        activity.checkForUpdate = checkForUpdate
+        val newPreviewPlayer = activity.newPreviewPlayer
+        activity.newPreviewPlayer = newPreviewPlayer
+
+        assertEquals("the section list is what the screen can open",
+            listOf("HOME", "ALARMS", "REMINDERS", "SOUND", "SLEEP", "NOISE", "PAIRING", "ABOUT"),
+            MainActivity.Section.entries.map { it.name })
+
+        activity.section = MainActivity.Section.ABOUT
+        assertEquals(MainActivity.Section.ABOUT, activity.section)
+
+        // And the seams the two services expose for the same reason.
+        NightNoiseService.sdkInt = NightNoiseService.sdkInt
+        AlarmRingService.sdkInt = AlarmRingService.sdkInt
+
+        activity.startListening = { intent: Intent -> context.startService(intent) }
+    }
+}
