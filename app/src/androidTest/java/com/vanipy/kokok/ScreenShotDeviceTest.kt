@@ -44,7 +44,8 @@ class ScreenShotDeviceTest {
     fun theAlarmScreenIsWrittenAsTwoImages() {
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             scenario.onActivity { activity ->
-                instrumentation.waitForIdleSync()
+                // No waitForIdleSync here: onActivity already runs on the app's main thread, and
+                // that call refuses to be made from it.
                 save(activity.window.decorView, "home.png")
 
                 val scroll = scrollOf(activity.findViewById<View>(android.R.id.content))
