@@ -153,4 +153,18 @@ class ScreenHandlersTest {
 
         activity.startListening = { intent: Intent -> context.startService(intent) }
     }
+
+    @Test
+    fun aNewerReleaseIsOfferedRatherThanOnlyReportedMissing() {
+        val activity = start()
+        activity.checkForUpdate = { UpdateChecker.Update("9.9.9", "https://example.test/kokok.apk") }
+        activity.showSection("about")
+
+        click(activity, "check for update")
+        Thread.sleep(200)
+        shadowOf(Looper.getMainLooper()).idle()
+
+        val said = org.robolectric.shadows.ShadowToast.getTextOfLatestToast()
+        assertTrue("a found release has to be named, got: $said", said != null && said.contains("9.9.9"))
+    }
 }
