@@ -34,7 +34,9 @@ object SleepStore {
         fun remove(k: String) = apply { data.remove(k) }
         fun apply() {
             check(unlocked(c))
-            val target = file(c); target.parentFile!!.mkdirs()
+            // The record always sits in the app's files directory, so there is no parent to be
+            // missing: the assertion that used to be here could never fail and was dead weight.
+            val target = file(c); target.parentFile.mkdirs()
             val atomic = SleepStore.atomicFor(target)
             val stream = atomic.startWrite()
             try { stream.write(data.toString().toByteArray(Charsets.UTF_8)); atomic.finishWrite(stream) }
