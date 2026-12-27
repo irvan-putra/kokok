@@ -14,7 +14,10 @@ object SleepStore {
     // Actual signed 0.1.4 runtime determines alarm custody, not manifest intent.
     internal fun file(c: Context): java.io.File {
         check(!c.isDeviceProtectedStorage) { "Sleep records require credential-protected context" }
-        return java.io.File(c.filesDir, "sleep-private.json")
+        // The directory is made here, where the path is known, so a writer never has to reason
+        // about a parent that might be missing.
+        val dir = c.filesDir.apply { mkdirs() }
+        return java.io.File(dir, "sleep-private.json")
     }
     private class PrivatePrefs(private val c: Context) {
         private fun load(): JSONObject = try { JSONObject(android.util.AtomicFile(file(c)).readFully().toString(Charsets.UTF_8)) }
@@ -34,9 +37,7 @@ object SleepStore {
         fun remove(k: String) = apply { data.remove(k) }
         fun apply() {
             check(unlocked(c))
-            // The record always sits in the app's files directory, so there is no parent to be
-            // missing: the assertion that used to be here could never fail and was dead weight.
-            val target = file(c); target.parentFile.mkdirs()
+            val target = file(c)
             val atomic = SleepStore.atomicFor(target)
             val stream = atomic.startWrite()
             try { stream.write(data.toString().toByteArray(Charsets.UTF_8)); atomic.finishWrite(stream) }
