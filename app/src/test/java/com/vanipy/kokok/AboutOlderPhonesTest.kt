@@ -35,4 +35,22 @@ class AboutOlderPhonesTest {
             shown.any { it.contains("exact alarms") || it.contains("notifications") })
         assertTrue("and check for update is still there", shown.any { it.contains("check for update") })
     }
+
+    @Test
+    @Config(sdk = [30])
+    fun theAboutSectionRendersBeforeExactAlarmsExist() {
+        val activity = Robolectric.buildActivity(MainActivity::class.java)
+            .create().start().resume().visible().get()
+        activity.showSection("about")
+
+        val shown = mutableListOf<String>()
+        fun walk(v: View) {
+            if (v is TextView) shown += v.text.toString()
+            if (v is ViewGroup) for (i in 0 until v.childCount) walk(v.getChildAt(i))
+        }
+        walk(activity.findViewById(android.R.id.content))
+
+        assertTrue("the setup rows render on API 30 too, got: $shown",
+            shown.any { it.contains("exact alarms") || it.contains("notifications") })
+    }
 }

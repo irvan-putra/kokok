@@ -121,4 +121,17 @@ class CoverageSeamsTest {
             YamnetSnoreClassifier.readModel = original
         }
     }
+
+    @Test
+    fun aLockedPhoneWithAnEmptyMirrorReadsAsNoAlarms() {
+        val userManager = org.robolectric.Shadows.shadowOf(
+            context.getSystemService(android.os.UserManager::class.java))
+        mirror().edit().clear().commit()
+        userManager.setUserUnlocked(false)
+        try {
+            assertEquals("{}", AlarmBootMirror.alarms(context))
+        } finally {
+            userManager.setUserUnlocked(true)
+        }
+    }
 }

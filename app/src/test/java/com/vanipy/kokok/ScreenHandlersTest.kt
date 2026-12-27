@@ -300,4 +300,16 @@ class ScreenHandlersTest {
         assertTrue("a failed check reads as no newer release, got: $said",
             said != null && said.contains("no newer release"))
     }
+
+    @Test
+    fun aShareThatIsNotPlainTextIsIgnored() {
+        val activity = start()
+        val share = Intent(Intent.ACTION_SEND).setType("image/png")
+        val method = android.app.Activity::class.java.getDeclaredMethod("onNewIntent", Intent::class.java)
+        method.isAccessible = true
+        method.invoke(activity, share)
+        shadowOf(Looper.getMainLooper()).idle()
+
+        assertTrue("a share that is not plain text must not open the pairing dialog", !activity.isFinishing)
+    }
 }

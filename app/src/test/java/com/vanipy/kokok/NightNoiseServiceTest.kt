@@ -402,4 +402,10 @@ class NightNoiseServiceTest {
         )
         controller.destroy()
     }
+
+    @Test
+    fun destroyingAServiceThatNeverStartedIsSafe() {
+        val controller = Robolectric.buildService(NightNoiseService::class.java)
+        controller.destroy()
+    }
 }
