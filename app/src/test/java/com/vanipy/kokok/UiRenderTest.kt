@@ -37,6 +37,16 @@ class UiRenderTest {
         FileOutputStream(out).use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
 
+    /** The scrolling content, wherever it sits now that an app bar is above it. */
+    private fun scrollContent(activity: android.app.Activity): View {
+        fun find(v: View): android.widget.ScrollView? {
+            if (v is android.widget.ScrollView) return v
+            if (v is android.view.ViewGroup) for (i in 0 until v.childCount) find(v.getChildAt(i))?.let { return it }
+            return null
+        }
+        return find(activity.findViewById(android.R.id.content))!!.getChildAt(0)
+    }
+
     @Test
     fun mainActivityRendersUnpaired() {
         val context = RuntimeEnvironment.getApplication()
@@ -146,7 +156,7 @@ class UiRenderTest {
         for (width in listOf(960, 1170, 1920)) {
             render(dialog.window!!.decorView, File("build/outputs/ui/pairing-review-$width.png"), width)
             // Render the whole main content, including the paste and public-key controls.
-            val root = (activity.findViewById<android.view.ViewGroup>(android.R.id.content).getChildAt(0) as android.widget.ScrollView).getChildAt(0)
+            val root = scrollContent(activity)
             render(root, File("build/outputs/ui/pairing-main-$width.png"), width)
         }
         dialog.dismiss()
@@ -160,28 +170,23 @@ class UiRenderTest {
         val activity = Robolectric.buildActivity(MainActivity::class.java).create().resume().visible().get()
         org.junit.Assert.assertEquals(android.media.AudioManager.STREAM_ALARM, activity.volumeControlStream)
         org.junit.Assert.assertEquals(0, audio.getStreamVolume(android.media.AudioManager.STREAM_ALARM))
-        fun find(view: View): android.widget.Button? {
-            if (view is android.widget.Button && view.text.toString() == "adjust alarm volume") return view
+        fun find(view: View): View? {
+            if (view.contentDescription?.toString() == "alarm volume") return view
             if (view is android.view.ViewGroup) for (n in 0 until view.childCount) {
                 find(view.getChildAt(n))?.let { return it }
             }
             return null
         }
-        val button = find(activity.findViewById(android.R.id.content))!!
-        button.performClick()
+        val row = find(activity.findViewById(android.R.id.content))!!
+        row.performClick()
         org.junit.Assert.assertEquals(0, audio.getStreamVolume(android.media.AudioManager.STREAM_ALARM))
         audio.setStreamVolume(android.media.AudioManager.STREAM_ALARM, 3, 0)
         context.contentResolver.notifyChange(android.provider.Settings.System.CONTENT_URI, null)
         org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
-        fun label(view: View): android.widget.TextView? {
-            if (view is android.widget.TextView && view.text.toString().startsWith("alarm volume:")) return view
-            if (view is android.view.ViewGroup) for (n in 0 until view.childCount) {
-                label(view.getChildAt(n))?.let { return it }
-            }
-            return null
-        }
-        assertTrue(label(activity.findViewById(android.R.id.content))!!.text.toString().startsWith("alarm volume: 3 /"))
-        val root = (activity.findViewById<android.view.ViewGroup>(android.R.id.content).getChildAt(0) as android.widget.ScrollView).getChildAt(0)
+        // The row's value, second child of the row: the label is on the left now.
+        val value = (row as android.view.ViewGroup).getChildAt(1) as android.widget.TextView
+        assertTrue(value.text.toString().startsWith("3 /"))
+        val root = scrollContent(activity)
         render(root, File("build/outputs/ui/alarm-volume-main.png"), 960)
         org.junit.Assert.assertEquals(3, audio.getStreamVolume(android.media.AudioManager.STREAM_ALARM))
         activity.finish()

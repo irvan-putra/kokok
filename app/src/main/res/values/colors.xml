@@ -1,4 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="ic_launcher_background">#101828</color>
+    <!-- The app's own colour, the same navy as the launcher background. Used for the one
+         filled button on the front screen. -->
+    <color name="kokok_primary">#101828</color>
 </resources>

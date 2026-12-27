@@ -39,6 +39,7 @@ class MainActivity : Activity() {
     private val stopPreviewTask = Runnable { stopSoundPreview() }
     private val soundPickerRequest = 37
     private lateinit var root: LinearLayout
+    private lateinit var appBar: LinearLayout
     private var alarmVolumeLabel: TextView? = null
     private val volumeObserver = object : android.database.ContentObserver(
         android.os.Handler(android.os.Looper.getMainLooper())) {
@@ -54,10 +55,22 @@ class MainActivity : Activity() {
         val scroll = ScrollView(this)
         root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(48, 40, 48, 40)
+            setPadding(dp(16), dp(8), dp(16), dp(16))
         }
         scroll.addView(root)
-        setContentView(scroll)
+        // A small top app bar sits above the scrolling content, full width, so the title and the
+        // one action have a fixed home. Its height is the M3 small app bar's 64dp.
+        appBar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(16), 0, dp(16), 0)
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(64))
+        }
+        val column = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        column.addView(appBar)
+        column.addView(scroll)
+        setContentView(column)
         handlePairingShare(intent)
     }
 
@@ -285,8 +298,7 @@ class MainActivity : Activity() {
         val audio = getSystemService(Context.AUDIO_SERVICE) as AudioManager
         val current = audio.getStreamVolume(AudioManager.STREAM_ALARM)
         val max = audio.getStreamMaxVolume(AudioManager.STREAM_ALARM)
-        alarmVolumeLabel?.text = "alarm volume: $current / $max" +
-            if (current == 0) " (silent)" else ""
+        alarmVolumeLabel?.text = "$current / $max" + if (current == 0) " (silent)" else ""
     }
 
     internal enum class Section { HOME, ALARMS, REMINDERS, SOUND, SLEEP, NOISE, PAIRING, ABOUT }
@@ -317,10 +329,49 @@ class MainActivity : Activity() {
             Section.PAIRING -> renderPairing()
             Section.ABOUT -> renderAbout()
         }
+        fillAppBar()
     }
 
+    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
+
+    /** The app bar: the app's name, and on the front screen the one action that changes anything. */
+    private fun fillAppBar() {
+        appBar.removeAllViews()
+        if (section != Section.HOME) { appBar.visibility = View.GONE; return }
+        appBar.visibility = View.VISIBLE
+        // titleLarge 22sp.
+        appBar.addView(text("kokok", 22f, Color.BLACK, topPad = 0).apply {
+            setPadding(0, 0, 0, 0)
+            maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        })
+        // The last sync sits immediately left of the button, at bodyMedium, so the body starts with
+        // the feed sentence. It is shortened rather than clipped: see lastSyncShort.
+        appBar.addView(text(lastSyncShort(), 14f, Color.rgb(73, 69, 79), topPad = 0).apply {
+            setPadding(0, 0, dp(12), 0)
+            maxLines = 1
+            gravity = Gravity.END
+        })
+        // The one filled button: alarms arrive from the feed, so fetching them is what a person
+        // opens this screen to do. Volume is a row, the test alarm lives in the alarms section.
+        appBar.addView(button("sync now") { syncNow() })
+    }
+
+    // A section header: titleSmall 14sp, on-surface-variant, 24dp above and 8dp below.
     private fun heading(name: String) =
-        text(name, 20f, Color.BLACK, bold = true, topPad = if (section == Section.HOME) 24 else 8)
+        text(name, 14f, Color.rgb(73, 69, 79), bold = true, topPad = if (section == Section.HOME) 24 else 8)
+
+    /**
+     * The app bar's line: the full status is a paragraph and would crowd the title at 411dp, so the
+     * bar carries the time and nothing else. Today's syncs show a clock time, older ones a date.
+     */
+    private fun lastSyncShort(): String {
+        if (lastSyncAt <= 0) return "last sync: never"
+        val today = android.text.format.DateUtils.isToday(lastSyncAt)
+        val format = SimpleDateFormat(if (today) "HH:mm" else "d MMM HH:mm", Locale.US)
+        return "last sync: " + format.format(Date(lastSyncAt))
+    }
 
     private fun lastSyncLine(): String {
         val last = if (lastSyncAt > 0) df.format(Date(lastSyncAt)) else "never"
@@ -339,19 +390,19 @@ class MainActivity : Activity() {
 
     /** The front: what is set, how loud it will ring, when it last synced, and where to go next. */
     private fun renderHome() {
-        root.addView(text("kokok ${BuildConfig.VERSION_NAME}", 28f, Color.rgb(255, 140, 0), bold = true))
-        root.addView(text("alarms set for you from the feed; they ring fully offline once applied.", 16f, Color.DKGRAY))
+        root.addView(text("alarms set for you from the feed; they ring fully offline once applied.", 14f, Color.DKGRAY))
 
-        alarmVolumeLabel = text("", 16f, Color.DKGRAY)
-        root.addView(alarmVolumeLabel)
-        refreshAlarmVolume()
-        root.addView(button("adjust alarm volume") {
-            // ADJUST_SAME opens Android's alarm-volume panel without changing volume.
+        // The volume is a row like the rest: the value on the right, and the whole row opens
+        // Android's alarm-volume panel without changing the volume. ADJUST_SAME asks for the
+        // panel and leaves the level alone.
+        val volumeRow = row("alarm volume", "", "row-volume") {
             val audio = getSystemService(Context.AUDIO_SERVICE) as AudioManager
             audio.adjustStreamVolume(AudioManager.STREAM_ALARM,
                 AudioManager.ADJUST_SAME, AudioManager.FLAG_SHOW_UI)
-        })
-        root.addView(text(lastSyncLine(), 14f, Color.GRAY))
+        }
+        alarmVolumeLabel = volumeRow.getChildAt(1) as TextView
+        root.addView(volumeRow)
+        refreshAlarmVolume()
 
         val stored = FeedStore.alarms(this).values.sortedBy { it.atMillis }
         val active = stored.filterNot { AlarmListGrouping.isHistory(it.status) }
@@ -359,15 +410,61 @@ class MainActivity : Activity() {
         if (active.isEmpty()) root.addView(text("none scheduled. Paired alarms appear here once applied.", 16f, Color.DKGRAY))
         for (a in active.take(3)) root.addView(alarmRow(a))
 
-        root.addView(heading("more"))
-        root.addView(button("alarms (${active.size})") { open(Section.ALARMS) })
-        root.addView(button("reminders (${ReminderStore.defs(this).size})") { open(Section.REMINDERS) })
-        root.addView(button("alarm sound") { open(Section.SOUND) })
-        root.addView(button("sleep estimates") { open(Section.SLEEP) })
-        root.addView(button("night noise") { open(Section.NOISE) })
-        root.addView(button("pairing") { open(Section.PAIRING) })
-        root.addView(button("about & limits") { open(Section.ABOUT) })
-        root.addView(button("sync now", topPad = 24) { syncNow() })
+        // Three groups of rows, the way a settings screen reads: the name on the left, what it
+        // currently holds and where it goes on the right. Only sync above is a button, so nothing
+        // down here competes with it for weight.
+        group("alarms and reminders", listOf(
+            row("alarms", "${active.size}", "row-alarms") { open(Section.ALARMS) },
+            row("reminders", "${ReminderStore.defs(this).size}", "row-reminders") { open(Section.REMINDERS) },
+        ))
+
+        group("sound and sensing", listOf(
+            row("alarm sound", "", "row-sound") { open(Section.SOUND) },
+            row("sleep estimates", "", "row-sleep") { open(Section.SLEEP) },
+            row("night noise", "", "row-noise") { open(Section.NOISE) },
+        ))
+
+        group("device", listOf(
+            row("pairing", if (feedUrl.isEmpty()) "not paired" else "", "row-pairing") { open(Section.PAIRING) },
+            row("about & limits", "", "row-about") { open(Section.ABOUT) },
+        ))
+    }
+
+    /**
+     * One settings row: the name on the left, its value and a chevron on the right, the whole row
+     * tappable. Children are [label, value, chevron], so a caller that keeps a live value can hold
+     * on to the second one and change only that.
+     */
+    private fun row(label: String, value: String, tag: String, onClick: () -> Unit): LinearLayout {
+        // A one-line list item: 56dp minimum height, 16dp leading and trailing padding, the label
+        // at bodyLarge 16sp, the value at bodyMedium 14sp, and a 24dp trailing icon slot.
+        val line = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            isClickable = true
+            contentDescription = label
+            this.tag = tag
+            setOnClickListener { onClick() }
+            minimumHeight = dp(56)
+            setPadding(dp(16), 0, dp(16), 0)
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+            )
+        }
+        line.addView(text(label, 16f, Color.BLACK, topPad = 0).apply {
+            setPadding(0, 0, 0, 0)
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        })
+        line.addView(text(value, 14f, Color.rgb(73, 69, 79), topPad = 0).apply {
+            setPadding(0, 0, dp(8), 0)
+        })
+        line.addView(text("\u203A", 20f, Color.rgb(73, 69, 79), topPad = 0).apply {
+            setPadding(0, 0, 0, 0)
+            gravity = Gravity.CENTER
+            layoutParams = LinearLayout.LayoutParams(dp(24), dp(24))
+        })
+        return line
     }
 
     private fun syncNow() {
@@ -505,6 +602,7 @@ class MainActivity : Activity() {
 
     /** The system state this app depends on, the manual sync, and the release check. */
     private fun renderAbout() {
+        root.addView(text("kokok ${BuildConfig.VERSION_NAME}", 14f, Color.rgb(73, 69, 79)))
         root.addView(heading("setup"))
         root.addView(text("android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})", 16f, Color.DKGRAY))
 
@@ -673,15 +771,45 @@ class MainActivity : Activity() {
             setPadding(0, topPad, 0, 8)
         }
 
+    /**
+     * A filled button: the app's own colour, pill shaped, 40dp tall, 24dp horizontal padding, the
+     * label at labelLarge 14sp. The one place a filled button is used is the single primary action.
+     */
     private fun button(label: String, topPad: Int = 8, onClick: () -> Unit): Button =
         Button(this).apply {
             text = label
+            isAllCaps = false
+            textSize = 14f
+            setTextColor(Color.WHITE)
+            background = android.graphics.drawable.GradientDrawable().apply {
+                shape = android.graphics.drawable.GradientDrawable.RECTANGLE
+                cornerRadius = dp(20).toFloat()
+                setColor(getColor(R.color.kokok_primary))
+            }
+            setPadding(dp(24), 0, dp(24), 0)
             setOnClickListener { onClick() }
             // A button made here has no parent yet, so its layout params are null: the margin has to
             // be given to it rather than read back off it, or the gap never appears.
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT,
+                dp(40),
             ).apply { topMargin = topPad }
         }
+
+    /** A divider inside a group: 1dp, inset to the row content on both sides. */
+    private fun divider(): View = View(this).apply {
+        setBackgroundColor(Color.rgb(224, 224, 224))
+        layoutParams = LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, dp(1),
+        ).apply { marginStart = dp(16); marginEnd = dp(16) }
+    }
+
+    /** A header and its rows, with inset dividers between rows and none after the last. */
+    private fun group(header: String, rows: List<View>) {
+        root.addView(heading(header))
+        rows.forEachIndexed { index, row ->
+            root.addView(row)
+            if (index < rows.size - 1) root.addView(divider())
+        }
+    }
 }

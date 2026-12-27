@@ -35,6 +35,9 @@ class ButtonSpacingTest {
     fun everyButtonCarriesTheGapItsCallerAskedFor() {
         val activity = Robolectric.buildActivity(MainActivity::class.java)
             .create().start().resume().visible().get()
+        // The front screen carries one button now, in the app bar, with no gap above it. The
+        // buttons that ask for a gap are the ones inside a section.
+        (activity as MainActivity).showSection("alarms")
 
         val found = buttons(activity)
         assertTrue("the screen has buttons to check, got: ${found.size}", found.isNotEmpty())

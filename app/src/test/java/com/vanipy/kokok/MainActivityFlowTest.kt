@@ -83,6 +83,13 @@ class MainActivityFlowTest {
 
     private fun labels(activity: Activity) = buttons(activity).map { it.text.toString() }
 
+    private fun clickRow(activity: Activity, tag: String) {
+        val row = allViews(activity.findViewById<View>(android.R.id.content)).firstOrNull { it.tag == tag }
+        assertNotNull("no row tagged \"$tag\"", row)
+        row!!.performClick()
+        idle()
+    }
+
     private fun callActivityMethod(activity: Activity, name: String, vararg args: Any?) {
         val types = args.map { arg ->
             when (arg) {
@@ -125,7 +132,8 @@ class MainActivityFlowTest {
         assertTrue(texts.any { it.startsWith("\u2713") || it.startsWith("\u2717") })
 
         (activity as MainActivity).showSection("home")
-        click(activity, "adjust alarm volume")
+        // The volume is a row now, not a button: the whole row opens the same panel.
+        clickRow(activity, "row-volume")
         (activity as MainActivity).showSection("alarms")
         click(activity, "test alarm (rings in 60 s)")
         (activity as MainActivity).showSection("about")
