@@ -44,4 +44,12 @@ public class PairingConfigTest {
         try { PairingConfig.parse(config("https://example.org/f", pub.toString())); fail(); }
         catch (Exception expected) { assertTrue(expected.getMessage().contains("primary")); }
     }
+    @Test public void refusesAConfigurationTooLargeToBeOne() throws Exception {
+        StringBuilder big = new StringBuilder();
+        for (int i = 0; i < 66000; i++) big.append('x');
+        try { PairingConfig.parse(big.toString()); fail("an oversized configuration is refused"); }
+        catch (IllegalArgumentException expected) {
+            assertTrue(expected.getMessage().contains("too large"));
+        }
+    }
 }

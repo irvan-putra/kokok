@@ -143,4 +143,10 @@ public class AlarmHistoryClearTest {
         assertTrue(FeedStore.INSTANCE.alarms(c).containsKey("future"));
         assertEquals("scheduled", FeedStore.INSTANCE.alarms(c).get("future").getStatus());
     }
+    @Test
+    public void planOfNothingKeepsAndClearsNothing() {
+        AlarmHistory.Plan p = AlarmHistory.plan(null);
+        assertTrue(p.cleared.isEmpty());
+        assertTrue(p.kept.isEmpty());
+    }
 }

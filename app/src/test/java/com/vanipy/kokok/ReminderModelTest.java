@@ -155,4 +155,14 @@ public class ReminderModelTest {
         assertEquals("kitchen", o.getJSONArray("slots").getString(1));
     }
 
+    @Test
+    public void aFullDayIsNotAvailableAgainUntilItEnds() throws Exception {
+        ReminderModel.Reminder r = daily(13, 5);
+        ReminderModel.State s = new ReminderModel.State();
+        long now = at(2026, 3, 10, 14, 0);
+        s.counts.put(ReminderModel.dateString(now, UTC), r.perDay);
+        assertEquals(
+                ReminderModel.endOfDay(now, UTC),
+                ReminderModel.nextAvailableMillis(r, s, now, UTC));
+    }
 }
