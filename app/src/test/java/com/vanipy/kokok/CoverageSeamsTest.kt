@@ -95,7 +95,15 @@ class CoverageSeamsTest {
         // Done once already, and the cooldown that unlocks the next one ends before midnight: the
         // body counts down to that, not to the end of the day.
         val tz = java.util.TimeZone.getDefault()
-        val now = System.currentTimeMillis()
+        // A fixed time of day, not the clock on the wall: the cooldown below has to end before
+        // midnight for this to be a cooldown at all, and the real clock fails that test in the
+        // half hour before midnight, when the next slot lands on tomorrow.
+        val cal = java.util.Calendar.getInstance(tz)
+        cal.set(java.util.Calendar.HOUR_OF_DAY, 10)
+        cal.set(java.util.Calendar.MINUTE, 0)
+        cal.set(java.util.Calendar.SECOND, 0)
+        cal.set(java.util.Calendar.MILLISECOND, 0)
+        val now = cal.timeInMillis
         val today = ReminderModel.dateString(now, tz)
         val def = ReminderModel.Reminder(
             "cooling", "check", 9, 0, emptySet(), 5, false,
