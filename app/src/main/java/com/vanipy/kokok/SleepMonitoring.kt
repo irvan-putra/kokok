@@ -104,15 +104,23 @@ class SleepUpdateReceiver : BroadcastReceiver() {
          * are driven by a test with these replaced.
          */
         @Volatile internal var segments: (Intent) -> List<Triple<Long, Long, Int>> = { intent ->
-            if (SleepSegmentEvent.hasEvents(intent))
-                SleepSegmentEvent.extractEvents(intent).map { Triple(it.startTimeMillis, it.endTimeMillis, it.status) }
-            else emptyList()
+            segmentTriples(SleepSegmentEvent.extractEvents(intent))
         }
         @Volatile internal var classifications: (Intent) -> List<Pair<Long, Int>> = { intent ->
-            if (SleepClassifyEvent.hasEvents(intent))
-                SleepClassifyEvent.extractEvents(intent).map { it.timestampMillis to it.confidence }
-            else emptyList()
+            classificationPairs(SleepClassifyEvent.extractEvents(intent))
         }
+
+        /**
+         * What the provider's events are turned into. These take the event objects rather than the
+         * broadcast, so a test can hand them events built the way the provider builds them, without
+         * writing Google's private extras into a test that would rot the day those keys change.
+         */
+        internal fun segmentTriples(events: List<SleepSegmentEvent>): List<Triple<Long, Long, Int>> =
+            events.map { Triple(it.startTimeMillis, it.endTimeMillis, it.status) }
+
+        internal fun classificationPairs(events: List<SleepClassifyEvent>): List<Pair<Long, Int>> =
+            events.map { it.timestampMillis to it.confidence }
+
     }
 }
 
