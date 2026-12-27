@@ -25,7 +25,9 @@ class ScreenShotDeviceTest {
     private val instrumentation get() = InstrumentationRegistry.getInstrumentation()
     private val context get() = instrumentation.targetContext
 
-    private fun dir(): File = File(context.getExternalFilesDir(null), "screenshots").apply { mkdirs() }
+    // The app's own files directory, not the external one: adb's shell cannot traverse
+    // Android/data on this API level, so the workflow reads these through run-as instead.
+    private fun dir(): File = File(context.filesDir, "screenshots").apply { mkdirs() }
 
     private fun save(view: View, name: String) {
         val bitmap = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
