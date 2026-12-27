@@ -150,4 +150,41 @@ public class FeedModelTest {
         FeedModel.Feed f = new FeedModel.Feed(); f.rev = 4;
         assertEquals("s", FeedModel.apply(f, 3, stored, 1000).toCancel.get(0));
     }
+
+    @Test
+    public void aTombstonedIdNeverRingsAndOneThatIsNotStillDoes() throws Exception {
+        long now = 1_000_000L;
+        Map<String, FeedStore.StoredAlarm> stored = new HashMap<>();
+        FeedModel.Plan p = FeedModel.apply(feed(2, alarm("gone", now + 60_000), alarm("here", now + 60_000)),
+                0, stored, new java.util.HashSet<>(java.util.List.of("gone")), now);
+        assertEquals("only the alarm that was not cleared is scheduled", 1, p.toSchedule.size());
+        assertEquals("here", p.toSchedule.get(0).id);
+    }
+
+    @Test
+    public void aStoredAlarmInAStatusThatIsNotTerminalIsAppliedAgain() throws Exception {
+        long now = 1_000_000L;
+        Map<String, FeedStore.StoredAlarm> stored = new HashMap<>();
+        // A status the diff does not treat as terminal: the feed's version wins again.
+        stored.put("a", new FeedStore.StoredAlarm("a", "old label", now + 30_000, 9, "canceled"));
+        FeedModel.Plan p = FeedModel.apply(feed(2, alarm("a", now + 60_000)), 0, stored, now);
+        assertEquals(1, p.toSchedule.size());
+        assertEquals(now + 60_000, p.toSchedule.get(0).atMillis);
+    }
+
+    @Test
+    public void aScheduledAlarmThatChangedIsAppliedAgainAndOneThatDidNotIsNot() throws Exception {
+        long now = 1_000_000L;
+        Map<String, FeedStore.StoredAlarm> stored = new HashMap<>();
+        FeedModel.Feed f = feed(2, alarm("same", now + 60_000), alarm("moved", now + 120_000));
+        // The stored copy is built from what the feed parses, so the unchanged one really is unchanged.
+        FeedModel.Alarm unchanged = f.alarms.get(0);
+        stored.put("same", new FeedStore.StoredAlarm("same", unchanged.label, unchanged.atMillis,
+                unchanged.snooze, "scheduled"));
+        stored.put("moved", new FeedStore.StoredAlarm("moved", f.alarms.get(1).label, now + 60_000,
+                f.alarms.get(1).snooze, "scheduled"));
+        FeedModel.Plan p = FeedModel.apply(f, 0, stored, now);
+        assertEquals("only the alarm whose time moved is scheduled", 1, p.toSchedule.size());
+        assertEquals("moved", p.toSchedule.get(0).id);
+    }
 }
