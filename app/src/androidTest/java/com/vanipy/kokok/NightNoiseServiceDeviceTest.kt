@@ -30,11 +30,21 @@ class NightNoiseServiceDeviceTest {
         stopListening()
     }
 
+    /**
+     * Stop and wait until the service is really gone. A stop is asynchronous, and starting a second
+     * session before the first one is torn down returns early without calling startForeground, which
+     * Android then reports as a foreground service that never started.
+     */
     private fun stopListening() {
-        context.startService(
-            Intent(context, NightNoiseService::class.java).setAction(NightNoiseService.ACTION_STOP),
-        )
+        val deadline = System.currentTimeMillis() + 15_000
+        while (NightNoiseService.active && System.currentTimeMillis() < deadline) {
+            context.startService(
+                Intent(context, NightNoiseService::class.java).setAction(NightNoiseService.ACTION_STOP),
+            )
+            Thread.sleep(250)
+        }
         awaitStatus { it.startsWith("Stopped") }
+        Thread.sleep(500)
     }
 
     private fun awaitStatus(seconds: Long = 20, matches: (String) -> Boolean): String {

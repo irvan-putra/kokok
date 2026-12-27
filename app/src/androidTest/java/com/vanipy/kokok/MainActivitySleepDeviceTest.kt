@@ -50,14 +50,22 @@ class MainActivitySleepDeviceTest {
         return out
     }
 
+    /** The option sits below the fold, so the screen has to be scrolled the way a person scrolls. */
+    private fun scrollTo(text: String): Boolean {
+        repeat(6) {
+            if (device.findObject(By.textContains(text)) != null) return true
+            device.swipe(device.displayWidth / 2, device.displayHeight * 3 / 4,
+                device.displayWidth / 2, device.displayHeight / 4, 12)
+            device.waitForIdle()
+        }
+        return device.findObject(By.textContains(text)) != null
+    }
+
     @Test
     fun enablingSleepEstimatesAsksTheSystemDialogAndThenTurnsItOn() {
-        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
-            scenario.onActivity { activity ->
-                val button = buttons(activity.findViewById(android.R.id.content))
-                    .first { it.text.toString() == "enable sleep estimates" }
-                button.performClick()
-            }
+        ActivityScenario.launch(MainActivity::class.java).use {
+            assertTrue("the screen has to offer the option", scrollTo("enable sleep estimates"))
+            device.findObject(By.textContains("enable sleep estimates"))!!.click()
             // the app's own confirmation, then Android's permission dialog. The buttons are
             // matched by a fragment of their text: the platform draws them in caps on some
             // themes, and a test that only knows one spelling fails on the spelling.
