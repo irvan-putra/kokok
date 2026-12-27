@@ -4,6 +4,7 @@ import android.content.Context
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -107,5 +108,17 @@ class CoverageSeamsTest {
         assertTrue("a check-in cooling off reads as the next one, got: ${body.label}",
             body.label.startsWith("next one"))
         assertTrue("and it counts down to the cooldown, not the day", body.deadline < ReminderModel.endOfDay(now, tz))
+    }
+
+    @Test
+    fun aModelThatCannotBeReadLeavesTheSessionOnLevelsOnly() {
+        val original = YamnetSnoreClassifier.readModel
+        YamnetSnoreClassifier.readModel = { throw java.io.FileNotFoundException("no model in this build") }
+        try {
+            assertNull("a model that cannot be read must answer null, not throw",
+                YamnetSnoreClassifier.open(context))
+        } finally {
+            YamnetSnoreClassifier.readModel = original
+        }
     }
 }

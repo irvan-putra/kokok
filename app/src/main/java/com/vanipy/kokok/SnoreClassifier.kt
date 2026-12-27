@@ -31,8 +31,16 @@ class YamnetSnoreClassifier private constructor(private val interpreter: Interpr
 
     companion object {
         /** Null when the model or runtime cannot load; the caller then keeps levels only. */
+        /**
+         * The model's bytes. Named so a test can refuse them: the arm where the model cannot be
+         * loaded is what keeps the night session on levels only, and it cannot be reached while the
+         * asset is always there.
+         */
+        internal var readModel: (Context) -> ByteArray =
+            { c -> c.assets.open("yamnet.tflite").use { it.readBytes() } }
+
         fun open(c: Context): SnoreClassifier? = try {
-            val bytes = c.assets.open("yamnet.tflite").use { it.readBytes() }
+            val bytes = readModel(c)
             val buf = ByteBuffer.allocateDirect(bytes.size).order(ByteOrder.nativeOrder())
             buf.put(bytes); buf.rewind()
             val it = Interpreter(buf, Interpreter.Options().setNumThreads(2))
