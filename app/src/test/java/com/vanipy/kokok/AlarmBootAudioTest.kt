@@ -68,4 +68,94 @@ class AlarmBootAudioTest {
   assertTrue("the locked tone has to be playing, not just selected", player.isPlaying)
   player.release()
  }
+
+ @Test fun aCacheThatCannotBeFinishedLeavesNothingPlayable() {
+  // The write starts, so the stream exists, and then the file cannot be moved into place: the
+  // cleanup has to fail that stream rather than leave a half-written tone behind.
+  val c=RuntimeEnvironment.getApplication() as Context
+  val um=shadowOf(c.getSystemService(UserManager::class.java));um.setUserUnlocked(true)
+  val uri=Uri.parse("content://synthetic/alarm/stuck")
+  shadowOf(c.contentResolver).registerInputStream(uri,java.io.ByteArrayInputStream(byteArrayOf(4,4,4)))
+  AlarmSound.save(c,uri)
+  val target=java.io.File(c.createDeviceProtectedStorageContext().filesDir,"alarm-tone.bin")
+  target.delete()
+  target.mkdirs() // a directory where the tone file belongs: the rename cannot succeed
+  try {
+   AlarmBootAudio.refresh(c)
+   um.setUserUnlocked(false)
+   assertNull("a tone that could not be finished is not playable", AlarmBootAudio.lockedFile(c))
+  } finally {
+   target.deleteRecursively()
+   um.setUserUnlocked(true)
+  }
+ }
+
+ @Test fun aCachedToneOutsideTheSizeLimitIsRefused() {
+  val c=RuntimeEnvironment.getApplication() as Context
+  val um=shadowOf(c.getSystemService(UserManager::class.java));um.setUserUnlocked(true)
+  val uri=Uri.parse("content://synthetic/alarm/zero")
+  shadowOf(c.contentResolver).registerInputStream(uri,java.io.ByteArrayInputStream(byteArrayOf(1,2,3)))
+  AlarmSound.save(c,uri)
+  AlarmBootMirror.sound(c)
+  val target=java.io.File(c.createDeviceProtectedStorageContext().filesDir,"alarm-tone.bin")
+  target.delete()
+  target.createNewFile() // zero bytes: in the metadata, but not a tone
+  val meta=c.createDeviceProtectedStorageContext().getSharedPreferences("alarm-tone-cache",0)
+  meta.edit().putString("choice",AlarmSound.playbackUri(c).toString())
+   .putString("sha256","e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855").commit()
+  try {
+   um.setUserUnlocked(false)
+   assertNull("an empty cached file is not a tone", AlarmBootAudio.lockedFile(c))
+  } finally {
+   target.delete()
+   um.setUserUnlocked(true)
+  }
+ }
+
+ @Test fun aCachedToneThatCannotBeReadIsRefused() {
+  val c=RuntimeEnvironment.getApplication() as Context
+  val um=shadowOf(c.getSystemService(UserManager::class.java));um.setUserUnlocked(true)
+  val uri=Uri.parse("content://synthetic/alarm/dir")
+  shadowOf(c.contentResolver).registerInputStream(uri,java.io.ByteArrayInputStream(byteArrayOf(5,6,7)))
+  AlarmSound.save(c,uri)
+  AlarmBootMirror.sound(c)
+  val target=java.io.File(c.createDeviceProtectedStorageContext().filesDir,"alarm-tone.bin")
+  target.delete()
+  target.mkdirs() // a directory has a length in range and cannot be read as bytes
+  val meta=c.createDeviceProtectedStorageContext().getSharedPreferences("alarm-tone-cache",0)
+  meta.edit().putString("choice",AlarmSound.playbackUri(c).toString())
+   .putString("sha256","whatever").commit()
+  try {
+   um.setUserUnlocked(false)
+   assertNull("a file that cannot be read is not a tone", AlarmBootAudio.lockedFile(c))
+  } finally {
+   target.deleteRecursively()
+   um.setUserUnlocked(true)
+  }
+ }
+
+ @Test fun theLockedPlayerRefusesWhenNothingWasCached() {
+  val c=RuntimeEnvironment.getApplication() as Context
+  val um=shadowOf(c.getSystemService(UserManager::class.java));um.setUserUnlocked(true)
+  val uri=Uri.parse("content://synthetic/alarm/missing")
+  AlarmSound.save(c,uri)
+  java.io.File(c.createDeviceProtectedStorageContext().filesDir,"alarm-tone.bin").delete()
+  c.createDeviceProtectedStorageContext().getSharedPreferences("alarm-tone-cache",0).edit().clear().commit()
+  um.setUserUnlocked(false)
+  try {
+   val player=android.media.MediaPlayer()
+   try {
+    AlarmBootAudio.setDataSource(c,player)
+    fail("a locked player with no cached tone must refuse rather than play the provider")
+   } catch (expected: IllegalStateException) {
+    assertTrue("and it says the tone is unavailable, got: " + expected.message,
+     expected.message.orEmpty().contains("unavailable"))
+   } finally {
+    player.release()
+    um.setUserUnlocked(true)
+   }
+  } finally {
+   um.setUserUnlocked(true)
+  }
+ }
 }
