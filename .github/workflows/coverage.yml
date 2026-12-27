@@ -52,9 +52,9 @@ jobs:
           mkdir -p unit-coverage
           cp app/build/reports/jacoco/jacocoTestReport/jacocoTestReport.xml unit-coverage/report.xml || true
           i=0
-          for f in $(find app/build -name '*.exec' 2>/dev/null || true); do
+          while IFS= read -r -d '' f; do
             i=$((i+1)); cp "$f" "unit-coverage/unit-$i.exec"
-          done
+          done < <(find app/build -name '*.exec' -print0 2>/dev/null || true)
           echo "exec files: $i"
           ls -l unit-coverage
       - name: Upload the JVM execution data
@@ -115,9 +115,12 @@ jobs:
         run: |
           mkdir -p device-coverage
           i=0
-          for f in $(find app/build/outputs/code_coverage -name '*.ec' 2>/dev/null || true); do
+          # One path per record: the device directory AGP writes into is named after the device,
+          # and this runner's is "emulator-5554 - 14" - a space that word-splitting would turn into
+          # two paths and a copy of neither.
+          while IFS= read -r -d '' f; do
             i=$((i+1)); cp "$f" "device-coverage/device-$i.exec"
-          done
+          done < <(find app/build/outputs/code_coverage -name '*.ec' -print0 2>/dev/null || true)
           echo "device exec files: $i"
           ls -l device-coverage
       - name: Upload the device execution data
