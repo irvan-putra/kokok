@@ -98,8 +98,10 @@ jobs:
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot-save -noaudio -no-boot-anim -camera-back none -memory 3072
           script: |
+            gradle --no-daemon -PkokokDeviceCoverage :app:assembleDebug :app:assembleDebugAndroidTest
+            adb install -r app/build/outputs/apk/debug/app-debug.apk
             python3 tools/device_ready.py --package com.vanipy.kokok --activity .MainActivity
-            gradle --no-daemon :app:createDebugAndroidTestCoverageReport -PkokokDeviceCoverage
+            gradle --no-daemon -PkokokDeviceCoverage :app:createDebugAndroidTestCoverageReport
       - name: Collect the device execution data
         if: always()
         run: |
