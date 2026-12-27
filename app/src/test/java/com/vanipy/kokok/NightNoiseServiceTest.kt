@@ -238,4 +238,36 @@ class NightNoiseServiceTest {
         )
         controller.destroy()
     }
+
+    @Test
+    fun aLockedPhoneRecordsNothingAndSaysWhy() {
+        shadowOf(context).grantPermissions(Manifest.permission.RECORD_AUDIO)
+        shadowOf(context.getSystemService(android.os.UserManager::class.java)).setUserUnlocked(false)
+        val controller = start(null)
+        assertTrue("a locked phone must not start a session", shadowOf(controller.get()).isStoppedBySelf)
+        // The store refuses writes while the phone is locked, so the message it tried to leave is
+        // not observable; what has to hold is that nothing was started and nothing is listening.
+        assertFalse("a locked phone must not be recording", NightNoiseService.active)
+        shadowOf(context.getSystemService(android.os.UserManager::class.java)).setUserUnlocked(true)
+        controller.destroy()
+    }
+
+    @Test
+    fun aMicrophoneThatRefusesToStopStillEndsTheSession() {
+        shadowOf(context).grantPermissions(Manifest.permission.RECORD_AUDIO)
+        NightNoiseService.recorderFactory = { object : NightNoiseService.NightRecorder {
+            private var reads = 0
+            override fun read(buffer: ShortArray): Int {
+                reads++
+                return if (reads > 2) -1 else 0
+            }
+            override fun stop() { throw IllegalStateException("the microphone is already gone") }
+            override fun release() {}
+        } }
+        val controller = start(null)
+        Thread.sleep(300)
+        assertFalse("a microphone that cannot be stopped must not keep the session open",
+            NightNoiseService.active)
+        controller.destroy()
+    }
 }
