@@ -27,6 +27,8 @@ class NightNoiseServiceTest {
     private val context get() = RuntimeEnvironment.getApplication()
     private val originalFactory = NightNoiseService.classifierFactory
     private val originalRecorderFactory = NightNoiseService.recorderFactory
+    private val originalMinBuffer = NightNoiseService.minBufferSize
+    private val originalNewAudioRecord = NightNoiseService.newAudioRecord
 
     @After
     fun restore() {
@@ -34,6 +36,8 @@ class NightNoiseServiceTest {
         NightNoiseService.recorderFactory = originalRecorderFactory
         NightNoiseService.sdkInt = android.os.Build.VERSION.SDK_INT
         NightNoiseService.clock = { System.currentTimeMillis() }
+        NightNoiseService.minBufferSize = originalMinBuffer
+        NightNoiseService.newAudioRecord = originalNewAudioRecord
         NightNoiseService.active = false
         NightNoiseStore.clear(context)
     }
@@ -349,5 +353,52 @@ class NightNoiseServiceTest {
         // than running for ever.
         assertTrue("the session has to end on its own limit",
             NightNoiseStore.summary(context).isNotEmpty())
+    }
+
+    @Test
+    fun aPhoneWithNoMicrophoneBufferIsReportedAsNoMicrophone() {
+        shadowOf(context).grantPermissions(Manifest.permission.RECORD_AUDIO)
+        NightNoiseService.minBufferSize = { _, _, _ -> 0 }
+        NightNoiseService.recorderFactory = originalRecorderFactory
+        val controller = start(null)
+        assertTrue(
+            "no buffer at all is the microphone being unavailable, got: " + NightNoiseStore.status(context),
+            NightNoiseStore.status(context).startsWith("Not started: the microphone is unavailable right now."),
+        )
+        controller.destroy()
+    }
+
+    @Test
+    fun aMicrophoneThatNeverInitialisedIsReportedAsNoMicrophone() {
+        shadowOf(context).grantPermissions(Manifest.permission.RECORD_AUDIO)
+        NightNoiseService.newAudioRecord = { source, rate, channel, encoding, buffer ->
+            object : android.media.AudioRecord(source, rate, channel, encoding, buffer) {
+                override fun getState(): Int = android.media.AudioRecord.STATE_UNINITIALIZED
+            }
+        }
+        NightNoiseService.recorderFactory = originalRecorderFactory
+        val controller = start(null)
+        assertTrue(
+            "a microphone that never initialised is unavailable, got: " + NightNoiseStore.status(context),
+            NightNoiseStore.status(context).startsWith("Not started: the microphone is unavailable right now."),
+        )
+        controller.destroy()
+    }
+
+    @Test
+    fun aMicrophoneThatNeverStartedRecordingIsReportedAsNoMicrophone() {
+        shadowOf(context).grantPermissions(Manifest.permission.RECORD_AUDIO)
+        NightNoiseService.newAudioRecord = { source, rate, channel, encoding, buffer ->
+            object : android.media.AudioRecord(source, rate, channel, encoding, buffer) {
+                override fun getRecordingState(): Int = android.media.AudioRecord.RECORDSTATE_STOPPED
+            }
+        }
+        NightNoiseService.recorderFactory = originalRecorderFactory
+        val controller = start(null)
+        assertTrue(
+            "a microphone that never started is unavailable, got: " + NightNoiseStore.status(context),
+            NightNoiseStore.status(context).startsWith("Not started: the microphone is unavailable right now."),
+        )
+        controller.destroy()
     }
 }

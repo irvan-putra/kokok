@@ -91,9 +91,9 @@ class NightNoiseService : Service() {
     }
 
     private fun openRecorder(): NightRecorder? {
-        val min = AudioRecord.getMinBufferSize(RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
+        val min = minBufferSize(RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
         if (min <= 0) return null
-        val r = AudioRecord(MediaRecorder.AudioSource.MIC, RATE, AudioFormat.CHANNEL_IN_MONO,
+        val r = newAudioRecord(MediaRecorder.AudioSource.MIC, RATE, AudioFormat.CHANNEL_IN_MONO,
             AudioFormat.ENCODING_PCM_16BIT, maxOf(min, RATE * 2))
         if (r.state != AudioRecord.STATE_INITIALIZED) { r.release(); return null }
         r.startRecording()
@@ -177,6 +177,19 @@ class NightNoiseService : Service() {
 
         /** Replaceable in tests; returns null when the snoring model cannot load. */
         @Volatile var classifierFactory: (Context) -> SnoreClassifier? = { YamnetSnoreClassifier.open(it) }
+        /**
+         * How the microphone is asked for its buffer and made. Named so a test can answer the three
+         * ways it refuses: no buffer at all, one that never initialised, and one that never started
+         * recording. A phone uses the real calls, unchanged.
+         */
+        internal var minBufferSize: (Int, Int, Int) -> Int =
+            { rate, channel, encoding -> AudioRecord.getMinBufferSize(rate, channel, encoding) }
+
+        internal var newAudioRecord: (Int, Int, Int, Int, Int) -> AudioRecord =
+            { source, rate, channel, encoding, buffer ->
+                AudioRecord(source, rate, channel, encoding, buffer)
+            }
+
         /** Replaceable in tests; null is the microphone being unavailable, which the service reports. */
         @Volatile internal var recorderFactory: (NightNoiseService) -> NightRecorder? = { it.openRecorder() }
         /** The SDK level the foreground call is chosen by; a phone sets nothing, a test sets 29. */
