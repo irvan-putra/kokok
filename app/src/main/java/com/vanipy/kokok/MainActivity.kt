@@ -655,16 +655,7 @@ class MainActivity : Activity() {
         root.addView(button("sync now", topPad = 24) { syncNow() })
 
         root.addView(button("check for update", topPad = 24) {
-            Thread {
-                val u = try { checkForUpdate(BuildConfig.VERSION_NAME) } catch (e: Exception) { null }
-                runOnUiThread {
-                    if (u == null) Toast.makeText(this, "no newer release found", Toast.LENGTH_SHORT).show()
-                    else {
-                        Toast.makeText(this, "downloading kokok ${u.version}", Toast.LENGTH_LONG).show()
-                        UpdateChecker.downloadAndPromptInstall(this, u)
-                    }
-                }
-            }.start()
+            Thread { checkForUpdateThenTell(BuildConfig.VERSION_NAME) }.start()
         })
         root.addView(text("kokok keeps alarms on this phone, rings them offline, and never raises the alarm volume. Sleep estimates come from Google Play services and can be missing or late; night noise is loudness only, never audio. No upload of either without you copying or sharing it.", 14f, Color.DKGRAY))
     }
@@ -674,6 +665,22 @@ class MainActivity : Activity() {
      * of this repository's checks may reach an external site.
      */
     internal var checkForUpdate: (String) -> UpdateChecker.Update? = { UpdateChecker.check(it, UpdateChecker.RELEASES_API) }
+    /**
+     * The update check, off the main thread: named and given its version so a test can call it
+     * directly with its own answer instead of starting a thread and waiting for it. What it does
+     * is unchanged; the button above starts it on a thread exactly as before.
+     */
+    internal fun checkForUpdateThenTell(version: String) {
+        val u = try { checkForUpdate(version) } catch (e: Exception) { null }
+        runOnUiThread {
+            if (u == null) Toast.makeText(this, "no newer release found", Toast.LENGTH_SHORT).show()
+            else {
+                Toast.makeText(this, "downloading kokok ${u.version}", Toast.LENGTH_LONG).show()
+                UpdateChecker.downloadAndPromptInstall(this, u)
+            }
+        }
+    }
+
 
     private fun renderReminders() {
         root.addView(text("reminders", 20f, Color.BLACK, bold = true, topPad = 32))

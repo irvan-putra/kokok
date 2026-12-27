@@ -371,4 +371,45 @@ class ScreenHandlersTest {
         assertTrue("a sync from today is clocked, got: $shown",
             Regex("^last sync: \\d\\d:\\d\\d$").matches(shown))
     }
+
+    @Test
+    fun theUpdateCheckBodySaysWhatItFoundWithoutAThread() {
+        // The body the button starts on its thread, called directly: no thread, no sleep, and the
+        // answer comes from the seam rather than from github.com.
+        val activity = start()
+        activity.checkForUpdate = { null }
+
+        activity.checkForUpdateThenTell("1.0")
+        shadowOf(Looper.getMainLooper()).idle()
+
+        assertEquals("nothing newer is said plainly",
+            "no newer release found", org.robolectric.shadows.ShadowToast.getTextOfLatestToast())
+    }
+
+    @Test
+    fun anUpdateFoundIsNamedAndHandedToTheDownloader() {
+        val activity = start()
+        activity.checkForUpdate = { UpdateChecker.Update("9.9.9", "https://example.test/kokok.apk") }
+        val downloads = context.getSystemService(android.app.DownloadManager::class.java)
+
+        activity.checkForUpdateThenTell("1.0")
+        shadowOf(Looper.getMainLooper()).idle()
+
+        assertEquals("the version that was found is named",
+            "downloading kokok 9.9.9", org.robolectric.shadows.ShadowToast.getTextOfLatestToast())
+        assertEquals("and the download is handed to the system, once",
+            1, shadowOf(downloads).requestCount)
+    }
+
+    @Test
+    fun anUpdateCheckThatThrowsIsTreatedAsNothingFound() {
+        val activity = start()
+        activity.checkForUpdate = { throw java.io.IOException("the network is down") }
+
+        activity.checkForUpdateThenTell("1.0")
+        shadowOf(Looper.getMainLooper()).idle()
+
+        assertEquals("a check that cannot run is not an update",
+            "no newer release found", org.robolectric.shadows.ShadowToast.getTextOfLatestToast())
+    }
 }
