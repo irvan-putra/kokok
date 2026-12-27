@@ -329,7 +329,10 @@ public final class ReminderModel {
                 if (candidate > nowMillis) return candidate;
                 return nowMillis + 1_000; // late today: fire immediately
             }
-            if (candidate > nowMillis) return candidate;
+            // An offset of a day or more puts the candidate on a later calendar day, so it is
+            // always after now whatever the reminder's hour: the guard that used to sit here
+            // could never be false.
+            return candidate;
         }
         return -1;
     }
