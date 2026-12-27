@@ -74,4 +74,13 @@ class AlarmRingerPlayerTest {
         assertFalse("a ring that could not start leaves nothing ringing", AlarmRinger.isRinging())
         assertTrue("and the player it made has to be released", refusing.released)
     }
+
+    @Test
+    fun aPlayerThatCannotEvenBeMadeLeavesNothingRinging() {
+        AlarmRinger.newPlayer = { throw IllegalStateException("no audio device at all") }
+
+        AlarmRinger.start(context)
+
+        assertFalse("a ring with no player at all must not claim to be ringing", AlarmRinger.isRinging())
+    }
 }
