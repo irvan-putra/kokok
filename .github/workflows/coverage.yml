@@ -1,9 +1,16 @@
 name: coverage
 
-# The coverage gate on its own: the unit tests, the JaCoCo report, then tools/coverage-gate.py,
-# which requires 100 on all four measures over everything this repository writes - tests included -
-# and prints the product figure beside the total. Deploys wait on this workflow rather than running
-# beside it.
+# The coverage gate over both places this app can be measured: the unit tests on a JVM, and the
+# instrumented tests on an emulator. The same route sapa uses, approved for kokok on 2026-12-27.
+#
+# Why two runs: TensorFlow Lite has no JVM implementation, Play services is not on a JVM, and a
+# permission dialog needs a real activity. Those lines are not unfinished tests, they are work only
+# a device can run - so the device runs them and the gate judges one merged figure. A green gate has
+# to mean both runs were measured: the gate job fails when either report is missing rather than
+# falling back to half the evidence.
+#
+# The gate still asks for 100 on all four measures over every file this repository writes, tests
+# included. It is red today, and the lines it names are the work list; nothing here excludes them.
 on:
   push:
     branches: [main]
@@ -20,7 +27,7 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  gate:
+  unit:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -34,33 +41,152 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.7"
-      # The tests, then the report, then the gate, each judging what it found. The report used to
-      # ride in the same Gradle invocation as the tests, so a failing suite produced no report at
-      # all and the recorder had nothing to record.
       - name: Unit tests under coverage
         run: gradle --no-daemon :app:testDebugUnitTest
       - name: The JaCoCo report, whatever the tests did
         if: always()
         run: gradle --no-daemon :app:jacocoTestReport -x testDebugUnitTest
-      - name: Coverage gate
+      - name: Collect the JVM execution data
         if: always()
-        run: python3 tools/coverage-gate.py
-      - name: Keep the coverage report the gate read
-        # The XML the gate judged, kept whatever the run did: without it nobody can tell a
-        # line that is really missing from a report that disagrees with its own run.
+        run: |
+          mkdir -p unit-coverage
+          cp app/build/reports/jacoco/jacocoTestReport/jacocoTestReport.xml unit-coverage/report.xml || true
+          i=0
+          for f in $(find app/build -name '*.exec'); do
+            i=$((i+1)); cp "$f" "unit-coverage/unit-$i.exec"
+          done
+          echo "exec files: $i"
+          ls -l unit-coverage
+      - name: Upload the JVM execution data
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage-unit
+          path: unit-coverage/
+          if-no-files-found: error
+          retention-days: 7
+
+  device:
+    # Beside the unit job, not after it: the gate waits for both, and the emulator boot is the long
+    # pole, so running them in parallel keeps the feedback loop as short as the slower half.
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-disabled: true
+          gradle-version: "8.7"
+      - name: qemu runtime deps (ubuntu-26.04 image lacks libpulse)
+        run: sudo apt-get update && sudo apt-get install -y libpulse0
+      - name: enable KVM for the emulator
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          ls -l /dev/kvm
+      - name: The app has to come up before anything is measured
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot-save -noaudio -no-boot-anim -camera-back none -memory 3072
+          script: |
+            python3 tools/device_ready.py --package com.vanipy.kokok --activity .MainActivity
+            gradle --no-daemon :app:createDebugAndroidTestCoverageReport -PkokokDeviceCoverage
+      - name: Collect the device execution data
+        if: always()
+        run: |
+          mkdir -p device-coverage
+          i=0
+          for f in $(find app/build/outputs/code_coverage -name '*.ec'); do
+            i=$((i+1)); cp "$f" "device-coverage/device-$i.exec"
+          done
+          echo "device exec files: $i"
+          ls -l device-coverage
+      - name: Upload the device execution data
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage-device
+          path: device-coverage/
+          if-no-files-found: error
+          retention-days: 7
+      - name: Upload the instrumented test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: device-test-results-${{ github.sha }}
+          path: |
+            app/build/reports/androidTests/**
+            app/build/outputs/androidTest-results/**
+          if-no-files-found: warn
+          retention-days: 7
+
+  gate:
+    needs: [unit, device]
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.7"
+      # The classes the line numbers belong to, built without the device coverage flag: the
+      # instrumented build rewrites its own copy, and a report over instrumented classes measures
+      # the instrumenter. This is the same source, uninstrumented.
+      - name: Build the classes the report is read against
+        run: gradle --no-daemon :app:compileDebugKotlin :app:compileDebugJavaWithJavac
+      - name: Download the JVM execution data
+        uses: actions/download-artifact@v4
+        with:
+          name: coverage-unit
+          path: unit-coverage
+      - name: Download the device execution data
+        uses: actions/download-artifact@v4
+        with:
+          name: coverage-device
+          path: device-coverage
+      - name: Both runs have to be here
+        # A missing half is a failed gate, not a smaller one: the figure would otherwise describe
+        # the JVM alone and read as if a device had been measured.
+        run: |
+          test -n "$(find unit-coverage -name '*.exec' | head -1)" || { echo "no JVM execution data"; exit 1; }
+          test -n "$(find device-coverage -name '*.exec' | head -1)" || { echo "no device execution data"; exit 1; }
+          mkdir -p app/build/jacoco-parts
+          i=0
+          for f in $(find unit-coverage device-coverage -name '*.exec'); do
+            i=$((i+1)); cp "$f" "app/build/jacoco-parts/part-$i.exec"
+          done
+          echo "merged from $i execution files"
+      - name: The gate can still fail
+        # Run before the real gate: a gate that cannot tell a missed line from a covered one would
+        # print 100 for this repository's red runs too.
+        run: python3 -m unittest tools.test_coverage_gate tools.test_device_ready -v
+      - name: Merged report
+        run: gradle --no-daemon :app:mergedCoverageReport
+      - name: Coverage gate
+        run: python3 tools/coverage-gate.py --report app/build/reports/jacoco/merged/merged.xml
+      - name: Keep the merged report the gate read
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: kokok-coverage-${{ github.sha }}
           path: |
-            app/build/reports/jacoco/**
+            app/build/reports/jacoco/merged/**
           if-no-files-found: warn
           retention-days: 7
       - name: Keep the test results the report came from
-        # The per-class XML is what says whether a class the report calls uncovered was even
-        # run. Without it a figure like SyncJobService.kt's zero of five cannot be checked
-        # against the run that produced it, so nobody can tell a real gap from a report that
-        # disagrees with its own tests. Uploaded with the same always() as the report.
         if: always()
         uses: actions/upload-artifact@v4
         with:
@@ -70,10 +196,6 @@ jobs:
           if-no-files-found: warn
           retention-days: 7
       - name: Keep the compiled classes for this run
-        # The report places an instruction on a line the compiled code may never reach: a javac
-        # `continue` becomes a jump that skips it, so the line reads uncovered while the branch
-        # is demonstrably taken. Proving that needs javap on the class file, and the class file is
-        # only here while the run is. Kept for a week, like the report it explains.
         if: always()
         uses: actions/upload-artifact@v4
         with:
@@ -84,16 +206,14 @@ jobs:
           if-no-files-found: warn
           retention-days: 7
       - name: Record this run's coverage in the repository
-        # The history lives where the work does: each repository with a gate writes its own
-        # point in its own run, and patuh reads those public files. One point per run, keyed on
-        # the run id, so a re-run cannot duplicate it. always(): a repository below its gate is
-        # the one whose history matters most. Not on pull_request: a PR head is a merge commit
-        # in a detached checkout, so there is nothing to push to.
+        # One point per run, keyed on the run id, so a re-run cannot duplicate it. always(): a
+        # repository below its gate is the one whose history matters most. Not on pull_request: a
+        # PR head is a merge commit in a detached checkout, so there is nothing to push to.
         if: always() && github.event_name != 'pull_request'
         run: |
-          test -f app/build/reports/jacoco/jacocoTestReport/jacocoTestReport.xml || { echo "no jacoco report found, so nothing was recorded"; exit 0; }
+          test -f app/build/reports/jacoco/merged/merged.xml || { echo "no merged report found, so nothing was recorded"; exit 0; }
           mkdir -p coverage-point
-          python3 tools/coverage_point.py --jacoco app/build/reports/jacoco/jacocoTestReport/jacocoTestReport.xml --history coverage-point/point.json
+          python3 tools/coverage_point.py --jacoco app/build/reports/jacoco/merged/merged.xml --history coverage-point/point.json
       - name: Upload this run's point for the recorder
         if: always() && github.event_name != 'pull_request'
         uses: actions/upload-artifact@v4
