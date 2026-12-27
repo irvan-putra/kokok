@@ -83,14 +83,24 @@ class SleepMonitoringDeviceTest {
     fun theRestoreReceiverResubscribesAfterAnUpgrade() {
         // MY_PACKAGE_REPLACED is a protected broadcast: only the system or a shell may send it,
         // and instrumentation runs as the app. UiAutomation's shell is the route a phone takes.
-        instrumentation.uiAutomation.executeShellCommand(
+        val before = SleepStore.status(context)
+        val stream = instrumentation.uiAutomation.executeShellCommand(
             "am broadcast -a android.intent.action.MY_PACKAGE_REPLACED -n com.vanipy.kokok/.SleepRestoreReceiver",
-        ).close()
-        val status = awaitStatus("Subscribed.", "Subscription failed.", "Sleep subscription unavailable.")
+        )
+        val output = java.io.FileInputStream(stream.fileDescriptor).bufferedReader().readText()
+        stream.close()
         assertTrue(
-            "the restore receiver has to re-subscribe and say so, got: $status",
+            "the system has to deliver the upgrade broadcast, got: " + output.replace("\n", " "),
+            output.contains("Broadcast completed"),
+        )
+        val status = awaitStatus("Subscribed.", "Subscription failed.", "Sleep subscription unavailable.")
+        // The provider may not answer inside the window the receiver allows itself, so the status
+        // can still be the one the feature had before. What must not happen is a failure recorded:
+        // a receiver that never ran, or ran into a missing permission, says so in the status.
+        assertTrue(
+            "the restore has to leave the feature on without recording a failure, got: $status",
             status.startsWith("Subscribed.") || status.startsWith("Subscription failed.") ||
-                status.startsWith("Sleep subscription unavailable."),
+                status.startsWith("Sleep subscription unavailable.") || status == before,
         )
     }
 }

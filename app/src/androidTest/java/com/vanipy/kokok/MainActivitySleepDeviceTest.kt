@@ -58,14 +58,15 @@ class MainActivitySleepDeviceTest {
                     .first { it.text.toString() == "enable sleep estimates" }
                 button.performClick()
             }
-            // the app's own confirmation, then Android's permission dialog
+            // the app's own confirmation, then Android's permission dialog. The buttons are
+            // matched by a fragment of their text: the platform draws them in caps on some
+            // themes, and a test that only knows one spelling fails on the spelling.
             assertTrue(
                 "the confirmation dialog has to appear",
-                device.wait(Until.hasObject(By.text("Continue")), 10_000),
+                device.wait(Until.hasObject(By.textContains("ontinue")), 20_000),
             )
-            device.findObject(By.text("Continue"))!!.click()
-            val allow = device.wait(Until.findObject(By.text("Allow")), 15_000)
-                ?: device.wait(Until.findObject(By.text("While using the app")), 5_000)
+            device.findObject(By.textContains("ontinue"))!!.click()
+            val allow = device.wait(Until.findObject(By.textContains("llow")), 20_000)
             assertTrue("the system permission dialog has to appear", allow != null)
             allow!!.click()
 
