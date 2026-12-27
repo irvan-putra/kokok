@@ -299,4 +299,27 @@ class NightNoiseServiceTest {
         assertFalse("a model that cannot be closed must not keep the session open", NightNoiseService.active)
         controller.destroy()
     }
+
+    @Test
+    fun aRecorderFactoryThatThrowsIsReportedAsNoMicrophone() {
+        shadowOf(context).grantPermissions(Manifest.permission.RECORD_AUDIO)
+        NightNoiseService.recorderFactory = { throw IllegalStateException("the recorder could not be made") }
+        val controller = start(null)
+        assertTrue(
+            "a recorder that cannot be made is the microphone being unavailable, got: " + NightNoiseStore.status(context),
+            NightNoiseStore.status(context).startsWith("Not started: the microphone is unavailable right now."),
+        )
+        controller.destroy()
+    }
+
+    @Test
+    fun aStopRequestThatTheSystemRefusesIsSwallowed() {
+        val refusing = object : android.content.ContextWrapper(context) {
+            override fun stopService(name: android.content.Intent?): Boolean =
+                throw IllegalStateException("the service is not running")
+        }
+        // Stopping must never throw at the caller that asks for it, e.g. when an alarm fires.
+        NightNoiseService.stop(refusing)
+        NightNoiseService.stop(context)
+    }
 }
