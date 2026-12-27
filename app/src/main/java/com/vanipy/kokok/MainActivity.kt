@@ -83,7 +83,7 @@ class MainActivity : Activity() {
 
     private val sleepPermissionRequest = 42
     private fun sleepRefresh() { runOnUiThread { if (!isFinishing && !isDestroyed) render() } }
-    private fun enableSleep() {
+    internal fun enableSleep() {
         val no = SleepMonitoring.unavailable(this)
         if (no != null) { Toast.makeText(this, no, Toast.LENGTH_LONG).show(); return }
         if (!SleepMonitoring.permission(this)) {
@@ -94,6 +94,12 @@ class MainActivity : Activity() {
         SleepMonitoring.register(this) { sleepRefresh() }
         render()
     }
+    /** The confirmation before the system permission dialog. Named so a test can open and answer it. */
+    internal fun confirmEnableSleep(): AlertDialog =
+        AlertDialog.Builder(this).setTitle("Enable estimated sleep?")
+            .setMessage("Android asks for Physical activity permission. Google Play services estimates sleep from phone signals; it may return missing or delayed data. Kokok stores up to 30 windows privately after unlock plus the latest likelihood. No upload or automatic sharing by kokok. Only Copy summary puts your estimates on the clipboard. Alarms stay unchanged. You can stop and clear records here.")
+            .setNegativeButton("Cancel", null).setPositiveButton("Continue") { _, _ -> enableSleep() }.show()
+
     override fun onRequestPermissionsResult(code: Int, permissions: Array<out String>, results: IntArray) {
         super.onRequestPermissionsResult(code, permissions, results)
         if (code == noisePermissionRequest) {
@@ -120,9 +126,7 @@ class MainActivity : Activity() {
         root.addView(text(SleepStore.summary(this), 14f, Color.DKGRAY).apply { setTextIsSelectable(true); tag = "sleep-summary" })
         if (no == null) root.addView(button(if (SleepStore.enabled(this)) "retry sleep subscription" else "enable sleep estimates") {
             if (SleepStore.enabled(this)) SleepMonitoring.register(this) { sleepRefresh() }
-            else AlertDialog.Builder(this).setTitle("Enable estimated sleep?")
-                .setMessage("Android asks for Physical activity permission. Google Play services estimates sleep from phone signals; it may return missing or delayed data. Kokok stores up to 30 windows privately after unlock plus the latest likelihood. No upload or automatic sharing by kokok. Only Copy summary puts your estimates on the clipboard. Alarms stay unchanged. You can stop and clear records here.")
-                .setNegativeButton("Cancel", null).setPositiveButton("Continue") { _, _ -> enableSleep() }.show()
+            else confirmEnableSleep()
         })
         root.addView(button("stop sleep estimates") {
             SleepStore.setEnabled(this, false)

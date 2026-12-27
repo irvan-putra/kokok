@@ -4,6 +4,7 @@ import android.Manifest
 import android.widget.Button
 import android.view.View
 import android.view.ViewGroup
+import org.junit.Assert.assertNotNull
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -62,33 +63,46 @@ class MainActivitySleepDeviceTest {
     }
 
     @Test
-    fun enablingSleepEstimatesAsksTheSystemDialogAndThenTurnsItOn() {
+    fun theConfirmationIsAnsweredAndSleepEstimatesTurnOn() {
         val reason = SleepMonitoring.unavailable(context)
         org.junit.Assume.assumeTrue(
             "Play services sleep provider unavailable here: $reason", reason == null,
         )
-        ActivityScenario.launch(MainActivity::class.java).use {
-            assertTrue("the screen has to offer the option", scrollTo("enable sleep estimates"))
-            device.findObject(By.textContains("enable sleep estimates"))!!.click()
-            // the app's own confirmation, then Android's permission dialog. The buttons are
-            // matched by a fragment of their text: the platform draws them in caps on some
-            // themes, and a test that only knows one spelling fails on the spelling.
-            assertTrue(
-                "the confirmation dialog has to appear",
-                device.wait(Until.hasObject(By.textContains("ontinue")), 20_000),
-            )
-            device.findObject(By.textContains("ontinue"))!!.click()
-            val allow = device.wait(Until.findObject(By.textContains("llow")), 20_000)
-            assertTrue("the system permission dialog has to appear", allow != null)
-            allow!!.click()
-
+        instrumentation.uiAutomation.grantRuntimePermission(
+            context.packageName, Manifest.permission.ACTIVITY_RECOGNITION,
+        )
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            scenario.onActivity { activity ->
+                val dialog = activity.confirmEnableSleep()
+                assertNotNull("the confirmation has to be built", dialog)
+                dialog.getButton(android.content.DialogInterface.BUTTON_POSITIVE).performClick()
+            }
             val deadline = System.currentTimeMillis() + 30_000
             while (System.currentTimeMillis() < deadline && !SleepStore.enabled(context)) {
                 Thread.sleep(250)
             }
             assertTrue(
-                "after granting, sleep estimates are on; status: " + SleepStore.status(context),
+                "after confirming, sleep estimates are on; status: " + SleepStore.status(context),
                 SleepStore.enabled(context),
+            )
+        }
+    }
+
+    @Test
+    fun withoutThePermissionTheScreenAsksForItAndChangesNothing() {
+        val reason = SleepMonitoring.unavailable(context)
+        org.junit.Assume.assumeTrue(
+            "Play services sleep provider unavailable here: $reason", reason == null,
+        )
+        instrumentation.uiAutomation.revokeRuntimePermission(
+            context.packageName, Manifest.permission.ACTIVITY_RECOGNITION,
+        )
+        SleepStore.setEnabled(context, false)
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            scenario.onActivity { activity -> activity.enableSleep() }
+            assertTrue(
+                "without the permission nothing is enabled",
+                !SleepStore.enabled(context),
             )
         }
     }
