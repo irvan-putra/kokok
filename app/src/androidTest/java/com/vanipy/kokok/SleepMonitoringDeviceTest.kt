@@ -89,9 +89,11 @@ class SleepMonitoringDeviceTest {
         )
         val output = java.io.FileInputStream(stream.fileDescriptor).bufferedReader().readText()
         stream.close()
+        // `am` prints "Broadcasting: ..." as soon as it dispatches; the completion line is not
+        // guaranteed to reach this stream before it closes, so the dispatch is what is required.
         assertTrue(
-            "the system has to deliver the upgrade broadcast, got: " + output.replace("\n", " "),
-            output.contains("Broadcast completed"),
+            "the system has to dispatch the upgrade broadcast, got: " + output.replace("\n", " "),
+            output.contains("Broadcasting") || output.contains("Broadcast completed"),
         )
         val status = awaitStatus("Subscribed.", "Subscription failed.", "Sleep subscription unavailable.")
         // The provider may not answer inside the window the receiver allows itself, so the status

@@ -94,7 +94,9 @@ jobs:
         with:
           api-level: 34
           arch: x86_64
-          target: google_apis
+          # Play services with the Sleep API is what the sleep tests need; the plain google_apis
+          # image ships a provider too old to answer requestSleepSegmentUpdates.
+          target: google_apis_playstore
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot-save -noaudio -no-boot-anim -camera-back none -memory 3072
           script: |
