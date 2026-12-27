@@ -619,6 +619,11 @@ class MainActivity : Activity() {
         Button(this).apply {
             text = label
             setOnClickListener { onClick() }
-            (layoutParams as? LinearLayout.LayoutParams)?.topMargin = topPad
+            // A button made here has no parent yet, so its layout params are null: the margin has to
+            // be given to it rather than read back off it, or the gap never appears.
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+            ).apply { topMargin = topPad }
         }
 }
