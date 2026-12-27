@@ -147,4 +147,24 @@ class MainActivityReminderTextTest {
         assertTrue("a quota reads as what is collected and when it closes, got: $shown",
             shown.any { it.contains("water") && it.contains("of 8, closes " + today()) })
     }
+
+    @Test
+    fun aReminderWithNothingLeftToFireSaysSo() {
+        // Every day for the next week and a half is done, so there is no next occurrence to name.
+        ReminderStore.saveDefs(context, mapOf("spent" to def("spent")))
+        val state = ReminderModel.State()
+        val cal = java.util.Calendar.getInstance(TimeZone.getDefault())
+        for (i in 0..10) {
+            state.doneDates.add(ReminderModel.dateString(cal.timeInMillis, TimeZone.getDefault()))
+            cal.add(java.util.Calendar.DAY_OF_YEAR, 1)
+        }
+        ReminderStore.saveState(context, "spent", state)
+
+        val activity = start()
+        (activity as MainActivity).showSection("reminders")
+        val shown = texts(activity)
+
+        assertTrue("a reminder with no next occurrence says so, got: $shown",
+            shown.any { it.contains("no upcoming occurrence") })
+    }
 }
