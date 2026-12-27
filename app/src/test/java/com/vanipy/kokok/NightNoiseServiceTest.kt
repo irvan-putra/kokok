@@ -177,4 +177,65 @@ class NightNoiseServiceTest {
         )
         controller.destroy()
     }
+
+    /** A microphone that answers with a script: 8000 samples is half a second of audio. */
+    private fun scriptedRecorder(vararg reads: Int) = object : NightNoiseService.NightRecorder {
+        private var i = 0
+        override fun read(buffer: ShortArray): Int {
+            val n = reads[minOf(i, reads.size - 1)]
+            i++
+            if (n > 0) for (k in 0 until minOf(n, buffer.size)) buffer[k] = (k % 100).toShort()
+            return n
+        }
+        override fun stop() {}
+        override fun release() {}
+    }
+
+    @Test
+    fun aMicrophoneThatSignalsTheEndStopsWithItsOwnReason() {
+        shadowOf(context).grantPermissions(Manifest.permission.RECORD_AUDIO)
+        NightNoiseService.recorderFactory = { scriptedRecorder(-1) }
+        val controller = start(null)
+        Thread.sleep(300)
+        assertTrue(
+            "the end of the stream is a reason of its own, got: " + NightNoiseStore.status(context),
+            NightNoiseStore.status(context).contains("the microphone stopped delivering audio"),
+        )
+        controller.destroy()
+    }
+
+    @Test
+    fun aMicrophoneThatHasNothingYetIsWaitedOutNotRecorded() {
+        shadowOf(context).grantPermissions(Manifest.permission.RECORD_AUDIO)
+        NightNoiseService.recorderFactory = { scriptedRecorder(0, 0, 0, -1) }
+        val controller = start(null)
+        Thread.sleep(400)
+        assertTrue(
+            "an empty read keeps the session open until the stream ends, got: " + NightNoiseStore.status(context),
+            NightNoiseStore.status(context).contains("the microphone stopped delivering audio"),
+        )
+        controller.destroy()
+    }
+
+    @Test
+    fun aSnoringModelThatFailsMidNightKeepsTheLevels() {
+        shadowOf(context).grantPermissions(Manifest.permission.RECORD_AUDIO)
+        NightNoiseService.classifierFactory = {
+            object : SnoreClassifier {
+                override fun score(window: FloatArray): Float = throw IllegalStateException("the model went away")
+                override fun close() {}
+            }
+        }
+        // The stream keeps arriving, so the session is still open when the model fails: the
+        // message about it is the status until the session ends and says why it ended.
+        NightNoiseService.recorderFactory = { scriptedRecorder(8000) }
+        val controller = start(Intent(context, NightNoiseService::class.java)
+            .putExtra(NightNoiseService.EXTRA_SNORE, true))
+        Thread.sleep(400)
+        assertTrue(
+            "a model that fails must not end the level session, got: " + NightNoiseStore.status(context),
+            NightNoiseStore.status(context).contains("Listening for sound levels only"),
+        )
+        controller.destroy()
+    }
 }
