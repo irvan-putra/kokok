@@ -23,13 +23,22 @@ object AlarmRinger {
         vib
     }
 
+    /**
+     * The player the ring is played through. A phone's MediaPlayer is the only one that can prepare
+     * here, so the construction is behind this seam: a test hands in a player that prepares and one
+     * that refuses, which is how the second-start guard and the release after a failed creation are
+     * reached without a device.
+     */
+    @Volatile
+    internal var newPlayer: () -> MediaPlayer = { MediaPlayer() }
+
     fun isRinging(): Boolean = player != null
 
     fun start(context: Context) {
         if (player != null) return
         var next: MediaPlayer? = null
         try {
-            val created = MediaPlayer()
+            val created = newPlayer()
             next = created
             created.apply {
                 AlarmBootAudio.setDataSource(context, this)
