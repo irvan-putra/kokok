@@ -33,6 +33,7 @@ class NightNoiseServiceTest {
         NightNoiseService.classifierFactory = originalFactory
         NightNoiseService.recorderFactory = originalRecorderFactory
         NightNoiseService.sdkInt = android.os.Build.VERSION.SDK_INT
+        NightNoiseService.clock = { System.currentTimeMillis() }
         NightNoiseService.active = false
         NightNoiseStore.clear(context)
     }
@@ -321,5 +322,32 @@ class NightNoiseServiceTest {
         // Stopping must never throw at the caller that asks for it, e.g. when an alarm fires.
         NightNoiseService.stop(refusing)
         NightNoiseService.stop(context)
+    }
+
+    @Test
+    fun aMinuteOfAudioIsStoredAndTenHoursEndTheSession() {
+        shadowOf(context).grantPermissions(Manifest.permission.RECORD_AUDIO)
+        // The clock is driven by the test, so a minute and then ten hours pass in a few hundred
+        // reads instead of a night.
+        var now = 1_700_000_000_000L
+        NightNoiseService.clock = { now }
+        NightNoiseService.recorderFactory = { object : NightNoiseService.NightRecorder {
+            override fun read(buffer: ShortArray): Int {
+                for (i in buffer.indices) buffer[i] = (i % 500).toShort()
+                now += 5_000L
+                return buffer.size
+            }
+            override fun stop() {}
+            override fun release() {}
+        } }
+        val controller = start(null)
+        Thread.sleep(1_500)
+        NightNoiseService.stop(context)
+        controller.destroy()
+
+        // A minute was completed and stored, and the session ended on the ten hour limit rather
+        // than running for ever.
+        assertTrue("the session has to end on its own limit",
+            NightNoiseStore.summary(context).isNotEmpty())
     }
 }

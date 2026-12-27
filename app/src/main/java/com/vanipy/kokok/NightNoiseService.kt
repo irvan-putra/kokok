@@ -47,7 +47,7 @@ class NightNoiseService : Service() {
         wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "kokok:night-noise").apply { acquire(MAX_MS + 10 * 60_000L) }
         active = true
         running = true
-        val start = System.currentTimeMillis()
+        val start = clock()
         val wantSnore = intent?.getBooleanExtra(EXTRA_SNORE, false) == true
         val classifier = if (wantSnore) classifierFactory(this) else null
         NightNoiseStore.beginSession(this, start, snore = classifier != null)
@@ -109,19 +109,19 @@ class NightNoiseService : Service() {
         val window = FloatArray(NightNoiseModel.WINDOW)
         var clf = classifier
         try {
-            while (running && System.currentTimeMillis() - start < MAX_MS) {
+            while (running && clock() - start < MAX_MS) {
                 val n = record.read(buf)
                 if (n < 0) { reason = "Stopped: the microphone stopped delivering audio."; break }
                 if (n == 0) { Thread.sleep(50); continue }
                 val db = NightNoiseModel.dbfs(buf, n)
-                val done = agg.add(System.currentTimeMillis(), db)
+                val done = agg.add(clock(), db)
                 if (done != null) NightNoiseStore.appendMinute(this, start, done)
                 val c = clf
                 if (c != null) {
                     windower.push(buf, n)
                     try {
                         while (windower.next(window)) {
-                            val sd = snoreAgg.add(System.currentTimeMillis(), c.score(window).toDouble())
+                            val sd = snoreAgg.add(clock(), c.score(window).toDouble())
                             if (sd != null) NightNoiseStore.appendSnore(this, start, sd)
                         }
                     } catch (e: Throwable) {
@@ -132,7 +132,7 @@ class NightNoiseService : Service() {
                 }
                 java.util.Arrays.fill(buf, 0)
             }
-            if (running && System.currentTimeMillis() - start >= MAX_MS) reason = "Stopped after the 10 hour limit."
+            if (running && clock() - start >= MAX_MS) reason = "Stopped after the 10 hour limit."
         } catch (e: Exception) {
             reason = "Stopped: listening failed. Levels up to then are kept."
         } finally {
@@ -147,7 +147,7 @@ class NightNoiseService : Service() {
                 if (last != null) NightNoiseStore.appendMinute(this, start, last)
                 val lastSnore = snoreAgg.flush()
                 if (lastSnore != null) NightNoiseStore.appendSnore(this, start, lastSnore)
-                NightNoiseStore.endSession(this, start, System.currentTimeMillis(), reason + " Microphone released.")
+                NightNoiseStore.endSession(this, start, clock(), reason + " Microphone released.")
             } catch (e: Exception) {}
             active = false
             if (running) { running = false; stopSelf() }
@@ -169,6 +169,12 @@ class NightNoiseService : Service() {
     companion object {
         const val CHANNEL = "night-noise"
         const val EXTRA_SNORE = "snore"
+        /**
+         * The clock the session measures itself by. Named so a test can make a minute pass, and ten
+         * hours with it, without the test taking either: a phone reads the real clock, unchanged.
+         */
+        @Volatile internal var clock: () -> Long = { System.currentTimeMillis() }
+
         /** Replaceable in tests; returns null when the snoring model cannot load. */
         @Volatile var classifierFactory: (Context) -> SnoreClassifier? = { YamnetSnoreClassifier.open(it) }
         /** Replaceable in tests; null is the microphone being unavailable, which the service reports. */
