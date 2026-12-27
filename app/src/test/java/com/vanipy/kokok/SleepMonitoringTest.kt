@@ -110,16 +110,15 @@ class SleepMonitoringTest {
         SleepStore.status(c, "Synthetic fixture: provider unavailable; stored estimate retained.")
         val controller = Robolectric.buildActivity(MainActivity::class.java).create().resume().visible()
         val a = controller.get()
+        // The sleep section is its own screen now, so the whole column is the section.
+        a.showSection("sleep")
         val scroll = (a.findViewById<ViewGroup>(android.R.id.content)).getChildAt(0) as android.widget.ScrollView
         val root = scroll.getChildAt(0) as ViewGroup
         val sleep = (0 until root.childCount).map { root.getChildAt(it) }
             .filterIsInstance<android.widget.TextView>().first { it.tag == "sleep-summary" }
         // Only the optional sleep section is photographed; no real alarm/sleep data.
-        val start = (0 until root.childCount).first { root.getChildAt(it) is android.widget.TextView && (root.getChildAt(it) as android.widget.TextView).text == "estimated sleep (optional)" }
         val section = android.widget.LinearLayout(a).apply { orientation = android.widget.LinearLayout.VERTICAL; setPadding(24,24,24,24); setBackgroundColor(android.graphics.Color.WHITE) }
-        val end = (start+1 until root.childCount).first { root.getChildAt(it) is android.widget.TextView && (root.getChildAt(it) as android.widget.TextView).text == "pairing" }
-        val count = end - start
-        repeat(count) { val child=root.getChildAt(start);root.removeView(child);section.addView(child) }
+        while (root.childCount > 0) { val child = root.getChildAt(0); root.removeView(child); section.addView(child) }
         for (width in listOf(960,1170,1920)) {
             section.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
             section.layout(0,0,width,section.measuredHeight)
