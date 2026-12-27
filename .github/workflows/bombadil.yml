@@ -1,0 +1,48 @@
+name: Bombadil
+
+# Property-based browser check of the page in site/. The job serves that page
+# from this machine and the check only ever talks to 127.0.0.1: nothing here
+# reaches another site, so the deployed Pages page is never crawled by CI.
+# Driving the live page stays a manual run.
+on:
+  push:
+    branches: [main, "pilot/**"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  bombadil:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Serve the page on 127.0.0.1
+        run: |
+          python3 -m http.server 8080 --bind 127.0.0.1 --directory site >/tmp/site.log 2>&1 &
+          for _ in $(seq 1 20); do
+            if curl -fsS http://127.0.0.1:8080/ >/dev/null; then
+              echo "the page answers on 127.0.0.1:8080"
+              exit 0
+            fi
+            sleep 0.5
+          done
+          echo "the page did not answer on 127.0.0.1:8080" >&2
+          cat /tmp/site.log >&2
+          exit 1
+      - uses: antithesishq/bombadil-action@v3
+        with:
+          origin: http://127.0.0.1:8080
+          specification: ./bombadil/specification.ts
+          version: 0.9.0
+          time-limit: 2m
+          exit-on-violation: true
+          output-path: bombadil-output
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: bombadil-trace
+          path: bombadil-output
+          if-no-files-found: ignore
