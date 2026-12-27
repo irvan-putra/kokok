@@ -264,8 +264,10 @@ class MainActivity : Activity() {
                             return@Thread
                         }
                         Sync.scheduleJob(this)
-                        try { Sync.fetchAndApply(this) }
-                        catch (e: Exception) {
+                        // runCatching, not try/catch: the failure is handled inside the call, so this
+                        // line completes either way and a report can tell it ran.
+                        val fetched = runCatching { Sync.fetchAndApply(this) }
+                        fetched.exceptionOrNull()?.let { e ->
                             with(FeedStore) { lastSyncStatus = "paired; first sync failed: ${e.javaClass.simpleName}" }
                         }
                     }
