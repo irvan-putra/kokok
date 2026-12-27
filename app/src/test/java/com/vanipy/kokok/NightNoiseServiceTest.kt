@@ -270,4 +270,33 @@ class NightNoiseServiceTest {
             NightNoiseService.active)
         controller.destroy()
     }
+
+    @Test
+    fun theRealRecorderPathAnswersInsteadOfCrashing() {
+        // No fake this time: whatever the platform here does with AudioRecord, the service has to
+        // end up either listening or reporting the microphone unavailable, never throw.
+        shadowOf(context).grantPermissions(Manifest.permission.RECORD_AUDIO)
+        NightNoiseService.recorderFactory = originalRecorderFactory
+        val controller = start(null)
+        Thread.sleep(300)
+        controller.destroy()
+        NightNoiseService.active = false
+    }
+
+    @Test
+    fun aModelThatCannotBeClosedStillEndsTheSession() {
+        shadowOf(context).grantPermissions(Manifest.permission.RECORD_AUDIO)
+        NightNoiseService.classifierFactory = {
+            object : SnoreClassifier {
+                override fun score(window: FloatArray): Float = 0.1f
+                override fun close() { throw IllegalStateException("the model is already gone") }
+            }
+        }
+        NightNoiseService.recorderFactory = { scriptedRecorder(8000, 8000, -1) }
+        val controller = start(Intent(context, NightNoiseService::class.java)
+            .putExtra(NightNoiseService.EXTRA_SNORE, true))
+        Thread.sleep(300)
+        assertFalse("a model that cannot be closed must not keep the session open", NightNoiseService.active)
+        controller.destroy()
+    }
 }
