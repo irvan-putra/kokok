@@ -44,6 +44,18 @@ public class PairingConfigTest {
         try { PairingConfig.parse(config("https://example.org/f", pub.toString())); fail(); }
         catch (Exception expected) { assertTrue(expected.getMessage().contains("primary")); }
     }
+    @Test public void rejectsAKeysetWhoseOnlyKeyIsNotThePrimary() throws Exception {
+        // A keyset can name a primary id that no key carries. The loop has to look at every key
+        // and come out with nothing enabled rather than accept the first one it sees.
+        JSONObject pub = new JSONObject(fixture("sign-pub.json"));
+        JSONObject key = pub.getJSONArray("key").getJSONObject(0);
+        key.put("keyId", key.getLong("keyId") + 1);
+        try { PairingConfig.parse(config("https://example.org/f", pub.toString())); fail(); }
+        catch (IllegalArgumentException expected) {
+            assertTrue(expected.getMessage().contains("No enabled primary"));
+        }
+    }
+
     @Test public void refusesAConfigurationTooLargeToBeOne() throws Exception {
         StringBuilder big = new StringBuilder();
         for (int i = 0; i < 66000; i++) big.append('x');

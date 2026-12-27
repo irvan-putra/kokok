@@ -329,6 +329,24 @@ class ScreenHandlersTest {
     }
 
     @Test
+    fun aRefreshThatArrivesAfterTheScreenIsDestroyedRendersNothing() {
+        // finish() leaves isFinishing true and short-circuits the guard. A destroyed screen is the
+        // other way the guard fails, and it only runs the second half of the condition.
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+        val activity = controller.get()
+        controller.destroy()
+
+        for (name in listOf("sleepRefresh", "noiseRefresh")) {
+            val method = MainActivity::class.java.getDeclaredMethod(name)
+            method.isAccessible = true
+            method.invoke(activity)
+        }
+        shadowOf(Looper.getMainLooper()).idle()
+
+        assertTrue("a refresh after the screen is destroyed must not throw", activity.isDestroyed)
+    }
+
+    @Test
     fun aShareWithNothingInItIsIgnored() {
         val activity = start()
         val method = MainActivity::class.java.getDeclaredMethod("handlePairingShare", Intent::class.java)

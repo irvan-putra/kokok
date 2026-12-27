@@ -74,6 +74,24 @@ public class AlarmHistoryClearTest {
     }
 
     @Test
+    public void mergeGuardAcceptsAMissingExistingGuardOrNoNewIds() {
+        // A first clear has no earlier guard to merge with, and a clear that moved nothing hands
+        // over an empty list. Neither may drop the ids the other side carries.
+        List<FeedStore.StoredAlarm> cleared = new ArrayList<>();
+        cleared.add(rec("newest", "dismissed", 3000));
+        cleared.add(rec("oldest", "dismissed", 1000));
+
+        Set<String> fresh = AlarmHistory.mergeGuard(null, cleared, 10);
+        assertEquals(2, fresh.size());
+        assertTrue(fresh.contains("newest"));
+        assertTrue(fresh.contains("oldest"));
+
+        Set<String> kept = AlarmHistory.mergeGuard(new LinkedHashSet<>(java.util.Arrays.asList("guarded")), null, 10);
+        assertEquals(1, kept.size());
+        assertTrue(kept.contains("guarded"));
+    }
+
+    @Test
     public void clearDeletesTheRecordsAndLeavesOnlyTheIds() {
         Context c = app();
         Map<String, FeedStore.StoredAlarm> stored = new LinkedHashMap<>();

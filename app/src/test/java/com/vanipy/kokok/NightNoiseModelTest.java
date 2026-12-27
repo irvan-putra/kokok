@@ -51,6 +51,19 @@ public class NightNoiseModelTest {
         assertEquals(-20.0, s.loudestDb, 0.0001);
     }
 
+    @Test public void aGapInsideALoudRunStartsAnotherPeriod() {
+        // Loud at minutes 5, 6 and 9: the first two are one run, and 9 is far enough from 6 that
+        // it counts as its own period even though the minutes before it were loud too.
+        List<NightNoiseModel.Minute> l = new ArrayList<>();
+        for (int i = 0; i < 20; i++) l.add(new NightNoiseModel.Minute(i, -60, -55));
+        l.set(5, new NightNoiseModel.Minute(5, -40, -30));
+        l.set(6, new NightNoiseModel.Minute(6, -45, -35));
+        l.set(9, new NightNoiseModel.Minute(9, -42, -25));
+        NightNoiseModel.Stats s = NightNoiseModel.summarize(l);
+        assertEquals(2, s.louderPeriods);
+        assertEquals(3, s.louderMinutes);
+    }
+
     @Test public void emptyNightHasNoPeriods() {
         NightNoiseModel.Stats s = NightNoiseModel.summarize(new ArrayList<NightNoiseModel.Minute>());
         assertEquals(0, s.minutes);

@@ -58,6 +58,31 @@ class FeedStoreEdgesTest {
     }
 
     @Test
+    fun alarmTombstonesOfNeitherShapeReadAsNoGuard() {
+        // A truncated or hand-edited value is not a guard and not a crash: nothing was cleared.
+        val prefs = context.getSharedPreferences("feed", Context.MODE_PRIVATE)
+        prefs.edit().putString("alarmTombstones", "not a guard").commit()
+        try {
+            assertTrue("an unreadable guard clears nothing", FeedStore.alarmGuard(context).isEmpty())
+        } finally {
+            prefs.edit().remove("alarmTombstones").commit()
+        }
+    }
+
+    @Test
+    fun theAlarmGuardReadsTheArrayOfIdsItWritesItself() {
+        // The current shape is a bare array of ids. Reading it back has to work without going
+        // through the older object branch, or a cleared alarm rings again after a restart.
+        val prefs = context.getSharedPreferences("feed", Context.MODE_PRIVATE)
+        prefs.edit().putString("alarmTombstones", "[\"cleared-a\",\"cleared-b\"]").commit()
+        try {
+            assertEquals(setOf("cleared-a", "cleared-b"), FeedStore.alarmGuard(context))
+        } finally {
+            prefs.edit().remove("alarmTombstones").commit()
+        }
+    }
+
+    @Test
     fun anEmptyStoreAnswersWithItsDefaults() {
         assertEquals("", context.feedUrl)
         assertEquals("", context.lastSyncStatus)

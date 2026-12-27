@@ -34,4 +34,19 @@ class ReminderStoreDefsTest {
             prefs.edit().remove("defs").commit()
         }
     }
+
+    @Test
+    fun aStateWithNoDoneArrayReadsAsNoCompletions() {
+        // A state written before anything was done carries no "done" key at all. Reading it has to
+        // answer with an empty list rather than take the whole reminder list down.
+        val prefs = context.getSharedPreferences("reminders", Context.MODE_PRIVATE)
+        prefs.edit().putString("states", "{\"r1\":{}}").commit()
+        try {
+            val state = ReminderStore.state(context, "r1")
+            assertTrue("no done dates were stored, got: ${state.doneDates}", state.doneDates.isEmpty())
+            assertTrue("and no counts either", state.counts.isEmpty())
+        } finally {
+            prefs.edit().remove("states").commit()
+        }
+    }
 }

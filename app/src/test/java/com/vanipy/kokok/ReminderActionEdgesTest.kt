@@ -107,4 +107,72 @@ class ReminderActionEdgesTest {
             n.extras.getCharSequence(android.app.Notification.EXTRA_TITLE)?.toString())
         assertFalse("with a snooze set for its own minutes", ReminderStore.state(context, "r1").snoozeUntilMillis == 0L)
     }
+
+    @Test
+    fun againOnAQuotaSaysLaterTodayToo() {
+        // a quota has to carry a target and a window, or the store drops it as unreadable
+        val quota = ReminderModel.Reminder("q1", "water", 9, 0, emptySet(), 5, false,
+            ReminderModel.KIND_QUOTA, 8, today(), today(), 1, 0, emptyList())
+        ReminderStore.saveDefs(context, mapOf("q1" to quota))
+        ReminderStore.saveState(context, "q1", ReminderModel.State().also { it.awaitingDate = today() })
+
+        ReminderActionReceiver().onReceive(context,
+            Intent(ReminderActionReceiver.ACTION_AGAIN).putExtra("id", "q1"))
+
+        // The wording itself ("later today" rather than a snooze time) is drawn inside the
+        // countdown's own layout, which a notification's extras do not carry; what this asserts
+        // is that a quota's again does come back as a countdown with its snooze set.
+        val posted = shadowOf(nm).allNotifications
+        assertTrue("a quota's again posts a countdown, got: $posted", posted.isNotEmpty())
+        assertTrue("and the quota is snoozed to come back, not ended",
+            ReminderStore.state(context, "q1").snoozeUntilMillis > System.currentTimeMillis() - 1_000L)
+        assertTrue("and no day is marked done by coming back later",
+            ReminderStore.state(context, "q1").doneDates.isEmpty())
+    }
+
+    @Test
+    fun anActionTheReceiverDoesNotHandleChangesNothing() {
+        ReminderStore.saveDefs(context, mapOf("r1" to def()))
+        ReminderStore.saveState(context, "r1", ReminderModel.State().also { it.awaitingDate = today() })
+
+        ReminderActionReceiver().onReceive(context,
+            Intent("com.vanipy.kokok.SOMETHING_ELSE").putExtra("id", "r1"))
+
+        assertTrue("an unknown action posts nothing", shadowOf(nm).allNotifications.isEmpty())
+        assertEquals("and leaves the state alone", today(), ReminderStore.state(context, "r1").awaitingDate)
+        assertTrue("and sets no snooze", ReminderStore.state(context, "r1").snoozeUntilMillis == 0L)
+    }
+
+    @Test
+    fun theRestoreReceiverIgnoresAnActionItDoesNotOwn() {
+        ReminderStore.saveDefs(context, mapOf("r1" to def()))
+        val alarms = context.getSystemService(android.app.AlarmManager::class.java)
+
+        ReminderRestoreReceiver().onReceive(context, Intent("com.vanipy.kokok.SOMETHING_ELSE"))
+
+        assertTrue("an unrelated broadcast schedules nothing",
+            shadowOf(alarms).scheduledAlarms.isEmpty())
+    }
+
+    @Test
+    fun aBroadcastWithNoActionAtAllIsIgnored() {
+        ReminderStore.saveDefs(context, mapOf("r1" to def()))
+        ReminderStore.saveState(context, "r1", ReminderModel.State().also { it.awaitingDate = today() })
+
+        ReminderActionReceiver().onReceive(context, Intent().putExtra("id", "r1"))
+
+        assertTrue("no action posts nothing", shadowOf(nm).allNotifications.isEmpty())
+        assertEquals("and leaves the awaiting day alone", today(), ReminderStore.state(context, "r1").awaitingDate)
+    }
+
+    @Test
+    fun theRestoreReceiverIgnoresABroadcastWithNoAction() {
+        ReminderStore.saveDefs(context, mapOf("r1" to def()))
+        val alarms = context.getSystemService(android.app.AlarmManager::class.java)
+
+        ReminderRestoreReceiver().onReceive(context, Intent())
+
+        assertTrue("a broadcast with no action schedules nothing",
+            shadowOf(alarms).scheduledAlarms.isEmpty())
+    }
 }
