@@ -17,10 +17,20 @@ object AlarmSound {
         AlarmBootAudio.refresh(context)
     }
     fun useDefault(context: Context) { prefs(context).edit().remove("uri").commit(); AlarmBootMirror.sound(context); AlarmBootAudio.refresh(context) }
+    /**
+     * The system's default alarm tone and the ringtone object behind a uri. Named so a test can
+     * answer the ways this can go: no default at all, a tone with no title, and a lookup that throws.
+     */
+    internal var defaultAlarmUri: (Context) -> android.net.Uri? =
+        { c -> RingtoneManager.getActualDefaultRingtoneUri(c, RingtoneManager.TYPE_ALARM) }
+
+    internal var ringtoneTitle: (Context, android.net.Uri) -> String? =
+        { c, uri -> RingtoneManager.getRingtone(c, uri)?.getTitle(c) }
+
     fun label(context: Context): String {
         val uri = selected(context)
-        val actual = uri ?: RingtoneManager.getActualDefaultRingtoneUri(context, RingtoneManager.TYPE_ALARM)
-        val title = try { actual?.let { RingtoneManager.getRingtone(context, it)?.getTitle(context) } } catch (e: Exception) { null }
+        val actual = uri ?: defaultAlarmUri(context)
+        val title = try { actual?.let { ringtoneTitle(context, it) } } catch (e: Exception) { null }
         return if (uri == null) "phone default alarm sound" + (title?.let { ": $it" } ?: "")
         else title ?: "chosen device alarm sound"
     }

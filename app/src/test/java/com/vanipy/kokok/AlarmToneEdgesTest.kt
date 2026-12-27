@@ -138,4 +138,54 @@ class AlarmToneEdgesTest {
             shadowOf(context.getSystemService(android.os.UserManager::class.java)).setUserUnlocked(true)
         }
     }
+
+    @Test
+    fun aChosenSoundWithATitleReadsAsThatTitle() {
+        val originalTitle = AlarmSound.ringtoneTitle
+        AlarmSound.ringtoneTitle = { _, _ -> "Bells" }
+        soundPrefs().edit().putString("uri", "content://test/tone").commit()
+        try {
+            assertTrue("a chosen sound with a title reads as the title, got: ${AlarmSound.label(context)}",
+                AlarmSound.label(context) == "Bells")
+        } finally {
+            AlarmSound.ringtoneTitle = originalTitle
+        }
+    }
+
+    @Test
+    fun thePhoneDefaultReadsWithItsTitleAndWithoutOne() {
+        val originalTitle = AlarmSound.ringtoneTitle
+        val originalDefault = AlarmSound.defaultAlarmUri
+        soundPrefs().edit().remove("uri").commit()
+        try {
+            AlarmSound.defaultAlarmUri = { android.net.Uri.parse("content://test/default") }
+            AlarmSound.ringtoneTitle = { _, _ -> "Morning" }
+            assertTrue("the default with a title names it, got: ${AlarmSound.label(context)}",
+                AlarmSound.label(context) == "phone default alarm sound: Morning")
+
+            AlarmSound.ringtoneTitle = { _, _ -> null }
+            assertTrue("the default with no title is still named, got: ${AlarmSound.label(context)}",
+                AlarmSound.label(context) == "phone default alarm sound")
+
+            AlarmSound.defaultAlarmUri = { null }
+            assertTrue("a phone with no default at all still has a label, got: ${AlarmSound.label(context)}",
+                AlarmSound.label(context) == "phone default alarm sound")
+        } finally {
+            AlarmSound.ringtoneTitle = originalTitle
+            AlarmSound.defaultAlarmUri = originalDefault
+        }
+    }
+
+    @Test
+    fun aTitleLookupThatThrowsFallsBackToThePlainName() {
+        val originalTitle = AlarmSound.ringtoneTitle
+        AlarmSound.ringtoneTitle = { _, _ -> throw IllegalStateException("the ringtone is gone") }
+        soundPrefs().edit().putString("uri", "content://test/tone").commit()
+        try {
+            assertTrue("a lookup that throws still names the sound, got: ${AlarmSound.label(context)}",
+                AlarmSound.label(context) == "chosen device alarm sound")
+        } finally {
+            AlarmSound.ringtoneTitle = originalTitle
+        }
+    }
 }
