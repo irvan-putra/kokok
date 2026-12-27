@@ -153,4 +153,123 @@ class MainActivityStatesTest {
         assertNotNull("the start has to reach the service", asked)
         assertEquals(NightNoiseService::class.java.name, asked!!.component!!.className)
     }
+
+    @Test
+    fun enablingSleepWithoutPlayServicesSaysWhyAndStops() {
+        val original = SleepMonitoring.playCode
+        SleepMonitoring.playCode = { com.google.android.gms.common.ConnectionResult.SERVICE_MISSING }
+        try {
+            val activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
+
+            activity.enableSleep()
+
+            val said = org.robolectric.shadows.ShadowToast.getTextOfLatestToast() ?: ""
+            assertTrue("the screen has to say the provider is missing, got: $said",
+                said.contains("Google Play services"))
+            assertTrue("and nothing may be switched on", !SleepStore.enabled(context))
+        } finally {
+            SleepMonitoring.playCode = original
+        }
+    }
+
+    @Test
+    fun enablingSleepWithoutThePermissionAsksForItInsteadOfSwitchingOn() {
+        val original = SleepMonitoring.playCode
+        SleepMonitoring.playCode = { com.google.android.gms.common.ConnectionResult.SUCCESS }
+        shadowOf(context).denyPermissions(android.Manifest.permission.ACTIVITY_RECOGNITION)
+        try {
+            val activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
+
+            activity.enableSleep()
+
+            assertTrue("the switch waits for the permission", !SleepStore.enabled(context))
+        } finally {
+            SleepMonitoring.playCode = original
+            shadowOf(context).grantPermissions(android.Manifest.permission.ACTIVITY_RECOGNITION)
+        }
+    }
+
+    @Test
+    fun theSleepScreenSaysWhenThePermissionWentAway() {
+        val original = SleepMonitoring.playCode
+        SleepMonitoring.playCode = { com.google.android.gms.common.ConnectionResult.SUCCESS }
+        SleepStore.setEnabled(context, true)
+        shadowOf(context).denyPermissions(android.Manifest.permission.ACTIVITY_RECOGNITION)
+        try {
+            val activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
+
+            activity.showSection("sleep")
+            shadowOf(Looper.getMainLooper()).idle()
+
+            assertTrue("the screen has to say the permission is missing, got: " + SleepStore.status(context),
+                SleepStore.status(context).startsWith("Physical activity permission missing"))
+        } finally {
+            SleepMonitoring.playCode = original
+            SleepStore.setEnabled(context, false)
+            shadowOf(context).grantPermissions(android.Manifest.permission.ACTIVITY_RECOGNITION)
+        }
+    }
+
+    @Test
+    fun enablingSleepWithThePermissionAlreadyGrantedSwitchesItOn() {
+        val original = SleepMonitoring.playCode
+        val originalRequest = SleepMonitoring.request
+        SleepMonitoring.playCode = { com.google.android.gms.common.ConnectionResult.SUCCESS }
+        SleepMonitoring.request = { _, _ -> com.google.android.gms.tasks.Tasks.forResult(null) }
+        shadowOf(context).grantPermissions(android.Manifest.permission.ACTIVITY_RECOGNITION)
+        try {
+            val activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
+
+            activity.enableSleep()
+            shadowOf(Looper.getMainLooper()).idle()
+
+            assertTrue("with the permission in hand the switch goes on", SleepStore.enabled(context))
+        } finally {
+            SleepMonitoring.playCode = original
+            SleepMonitoring.request = originalRequest
+            SleepStore.setEnabled(context, false)
+        }
+    }
+
+    @Test
+    fun theSleepScreenLeavesTheStatusAloneWhenNothingIsSwitchedOn() {
+        val original = SleepMonitoring.playCode
+        SleepMonitoring.playCode = { com.google.android.gms.common.ConnectionResult.SUCCESS }
+        SleepStore.setEnabled(context, false)
+        shadowOf(context).denyPermissions(android.Manifest.permission.ACTIVITY_RECOGNITION)
+        val before = SleepStore.status(context)
+        try {
+            val activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
+
+            activity.showSection("sleep")
+            shadowOf(Looper.getMainLooper()).idle()
+
+            assertTrue("a permission that was never needed is not reported, got: " + SleepStore.status(context),
+                SleepStore.status(context) == before)
+        } finally {
+            SleepMonitoring.playCode = original
+            shadowOf(context).grantPermissions(android.Manifest.permission.ACTIVITY_RECOGNITION)
+        }
+    }
+
+    @Test
+    fun theSleepScreenLeavesTheStatusAloneWhenThePermissionIsStillThere() {
+        val original = SleepMonitoring.playCode
+        SleepMonitoring.playCode = { com.google.android.gms.common.ConnectionResult.SUCCESS }
+        SleepStore.setEnabled(context, true)
+        shadowOf(context).grantPermissions(android.Manifest.permission.ACTIVITY_RECOGNITION)
+        val before = SleepStore.status(context)
+        try {
+            val activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
+
+            activity.showSection("sleep")
+            shadowOf(Looper.getMainLooper()).idle()
+
+            assertTrue("with the permission present nothing is said about it, got: " + SleepStore.status(context),
+                SleepStore.status(context) == before)
+        } finally {
+            SleepMonitoring.playCode = original
+            SleepStore.setEnabled(context, false)
+        }
+    }
 }

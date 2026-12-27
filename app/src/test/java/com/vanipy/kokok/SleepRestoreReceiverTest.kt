@@ -95,4 +95,29 @@ class SleepRestoreReceiverTest {
             SleepStore.status(context) == "Requesting sleep updates. No estimate yet.",
         )
     }
+
+    @Test
+    fun anAnswerThatArrivesAfterTheWatchdogDoesNotCloseTheBroadcastTwice() {
+        // The eight-second watchdog closes the broadcast; the provider then answers anyway. The
+        // close is guarded by a flag, so the second one must be a no-op rather than a second
+        // finish on a pending result that is already done.
+        val originalRequest = SleepMonitoring.request
+        val originalPlayCode = SleepMonitoring.playCode
+        val tcs = com.google.android.gms.tasks.TaskCompletionSource<Void>()
+        SleepMonitoring.request = { _, _ -> tcs.task }
+        SleepMonitoring.playCode = { com.google.android.gms.common.ConnectionResult.SUCCESS }
+        shadowOf(context).grantPermissions(android.Manifest.permission.ACTIVITY_RECOGNITION)
+        try {
+            val receiver = dispatch(Intent(Intent.ACTION_USER_UNLOCKED))
+            shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(9))
+            assertTrue("the watchdog has to close it, still open", closed(receiver))
+
+            tcs.setResult(null)
+            shadowOf(Looper.getMainLooper()).idle()
+            assertTrue("a late answer must not close it a second time", closed(receiver))
+        } finally {
+            SleepMonitoring.request = originalRequest
+            SleepMonitoring.playCode = originalPlayCode
+        }
+    }
 }

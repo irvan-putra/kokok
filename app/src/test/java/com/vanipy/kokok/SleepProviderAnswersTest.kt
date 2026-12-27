@@ -156,4 +156,106 @@ class SleepProviderAnswersTest {
 
         assertTrue("an accepted removal finishes the request", done)
     }
+
+    @Test
+    fun anAnswerThatArrivesAfterTheEstimateWasSwitchedOffUnsubscribes() {
+        // The person stopped estimates between the request and the answer. The success listener
+        // must not claim a subscription that is no longer wanted.
+        val tcs = com.google.android.gms.tasks.TaskCompletionSource<Void>()
+        SleepMonitoring.request = { _, _ -> tcs.task }
+        var done = false
+
+        SleepMonitoring.register(context) { done = true }
+        SleepStore.setEnabled(context, false)
+        tcs.setResult(null)
+        shadowOf(android.os.Looper.getMainLooper()).idle()
+
+        assertTrue("the caller is told the attempt is over", done)
+        assertTrue("and nothing is left claiming a subscription, got: " + SleepStore.status(context),
+            !SleepStore.status(context).startsWith("Subscribed"))
+    }
+
+    @Test
+    fun anAnswerAfterTheEstimateWasTurnedOnAgainLeavesTheStatusAlone() {
+        // Same reminder, but the generation moved on: the answer belongs to an older attempt and
+        // must not overwrite what the newer one is doing.
+        val tcs = com.google.android.gms.tasks.TaskCompletionSource<Void>()
+        SleepMonitoring.request = { _, _ -> tcs.task }
+
+        SleepMonitoring.register(context) {}
+        SleepStore.setEnabled(context, true)
+        val before = SleepStore.status(context)
+        tcs.setResult(null)
+        shadowOf(android.os.Looper.getMainLooper()).idle()
+
+        assertTrue("an older answer does not rewrite the newer status, got: " + SleepStore.status(context),
+            SleepStore.status(context) == before)
+    }
+
+    @Test
+    fun aFailureAfterTheGenerationMovedOnLeavesTheStatusAlone() {
+        val tcs = com.google.android.gms.tasks.TaskCompletionSource<Void>()
+        SleepMonitoring.request = { _, _ -> tcs.task }
+
+        SleepMonitoring.register(context) {}
+        SleepStore.setEnabled(context, true)
+        val before = SleepStore.status(context)
+        tcs.setException(IllegalStateException("provider refused"))
+        shadowOf(android.os.Looper.getMainLooper()).idle()
+
+        assertTrue("an older failure does not rewrite the newer status, got: " + SleepStore.status(context),
+            SleepStore.status(context) == before)
+    }
+
+    @Test
+    fun aRemovalThatFailsAfterEstimatesWereSwitchedOffSaysSo() {
+        // The local switch is already off, so the phone has to be told the subscription is still
+        // there rather than left believing removal worked.
+        val tcs = com.google.android.gms.tasks.TaskCompletionSource<Void>()
+        SleepMonitoring.remove = { _, _ -> tcs.task }
+        SleepStore.setEnabled(context, false)
+        var done = false
+
+        SleepMonitoring.unregister(context) { done = true }
+        tcs.setException(IllegalStateException("provider refused"))
+        shadowOf(android.os.Looper.getMainLooper()).idle()
+
+        assertTrue("the caller is told the attempt is over", done)
+        assertTrue("and the screen says removal failed, got: " + SleepStore.status(context),
+            SleepStore.status(context).startsWith("Off locally"))
+    }
+
+    @Test
+    fun aFailureArrivingAfterEstimatesWereSwitchedOffChangesNoStatus() {
+        val tcs = com.google.android.gms.tasks.TaskCompletionSource<Void>()
+        SleepMonitoring.request = { _, _ -> tcs.task }
+
+        SleepMonitoring.register(context) {}
+        SleepStore.setEnabled(context, false)
+        val before = SleepStore.status(context)
+        tcs.setException(IllegalStateException("provider refused"))
+        shadowOf(android.os.Looper.getMainLooper()).idle()
+
+        assertTrue("nothing is written for a request nobody is waiting on, got: " + SleepStore.status(context),
+            SleepStore.status(context) == before)
+    }
+
+    @Test
+    fun aRemovalThatFailsWhileEstimatesAreStillOnWritesNothing() {
+        // The person is still subscribed, so a failed removal is not a state the screen needs to
+        // describe: it will be retried the next time they stop.
+        val tcs = com.google.android.gms.tasks.TaskCompletionSource<Void>()
+        SleepMonitoring.remove = { _, _ -> tcs.task }
+        SleepStore.setEnabled(context, true)
+        val before = SleepStore.status(context)
+        var done = false
+
+        SleepMonitoring.unregister(context) { done = true }
+        tcs.setException(IllegalStateException("provider refused"))
+        shadowOf(android.os.Looper.getMainLooper()).idle()
+
+        assertTrue("the caller is told the attempt is over", done)
+        assertTrue("and nothing is written while it is still on, got: " + SleepStore.status(context),
+            SleepStore.status(context) == before)
+    }
 }
