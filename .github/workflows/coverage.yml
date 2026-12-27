@@ -109,6 +109,9 @@ jobs:
             # The device's own log, whatever the run did: a process crash ends the instrumentation
             # with an empty failure element, and the only place that says what happened is here.
             adb logcat -d > emulator-logcat.txt 2>&1 || true
+            # The screen as the device drew it, pulled while the emulator is still up: the screen
+            # tests write PNGs to the app's own external files directory.
+            adb pull /sdcard/Android/data/com.vanipy.kokok/files/screenshots screenshots 2>&1 || true
             exit $result
       - name: Collect the device execution data
         if: always()
@@ -130,6 +133,14 @@ jobs:
           name: coverage-device
           path: device-coverage/
           if-no-files-found: error
+          retention-days: 7
+      - name: Upload the screen images
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: screenshots-${{ github.sha }}
+          path: screenshots/
+          if-no-files-found: warn
           retention-days: 7
       - name: Upload the instrumented test results
         if: always()

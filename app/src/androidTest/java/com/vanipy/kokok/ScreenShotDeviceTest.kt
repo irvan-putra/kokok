@@ -1,0 +1,64 @@
+package com.vanipy.kokok
+
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.view.View
+import android.view.ViewGroup
+import android.widget.ScrollView
+import androidx.test.core.app.ActivityScenario
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import java.io.File
+import java.io.FileOutputStream
+
+/**
+ * What the screen looks like on a phone. The window as a person sees it, and the whole scrollable
+ * column underneath it, written as PNGs the workflow pulls off the device and uploads, so a change
+ * to the screen can be looked at rather than described.
+ */
+@RunWith(AndroidJUnit4::class)
+class ScreenShotDeviceTest {
+
+    private val instrumentation get() = InstrumentationRegistry.getInstrumentation()
+    private val context get() = instrumentation.targetContext
+
+    private fun dir(): File = File(context.getExternalFilesDir(null), "screenshots").apply { mkdirs() }
+
+    private fun save(view: View, name: String) {
+        val bitmap = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
+        view.draw(Canvas(bitmap))
+        FileOutputStream(File(dir(), name)).use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        assertTrue("$name has to be written", File(dir(), name).length() > 0)
+    }
+
+    private fun scrollOf(root: View): ScrollView? {
+        if (root is ScrollView) return root
+        if (root is ViewGroup) for (i in 0 until root.childCount) scrollOf(root.getChildAt(i))?.let { return it }
+        return null
+    }
+
+    @Test
+    fun theAlarmScreenIsWrittenAsTwoImages() {
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            scenario.onActivity { activity ->
+                instrumentation.waitForIdleSync()
+                save(activity.window.decorView, "home.png")
+
+                val scroll = scrollOf(activity.findViewById<View>(android.R.id.content))
+                    ?: throw AssertionError("the screen has no scroll view to capture")
+                val column = scroll.getChildAt(0)
+                // The whole column, not just the part that fits: that length is the thing being
+                // looked at, so it is measured at its natural height and drawn in full.
+                column.measure(
+                    View.MeasureSpec.makeMeasureSpec(scroll.width, View.MeasureSpec.EXACTLY),
+                    View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED),
+                )
+                column.layout(0, 0, column.measuredWidth, column.measuredHeight)
+                save(column, "home-full.png")
+            }
+        }
+    }
+}
