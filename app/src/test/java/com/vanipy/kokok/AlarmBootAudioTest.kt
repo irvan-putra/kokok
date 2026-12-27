@@ -80,6 +80,7 @@ class AlarmBootAudioTest {
   val target=java.io.File(c.createDeviceProtectedStorageContext().filesDir,"alarm-tone.bin")
   target.delete()
   target.mkdirs() // a directory where the tone file belongs: the rename cannot succeed
+  java.io.File(target, "occupied").writeBytes(byteArrayOf(1)) // and it cannot be deleted either
   try {
    AlarmBootAudio.refresh(c)
    um.setUserUnlocked(false)
@@ -155,6 +156,30 @@ class AlarmBootAudioTest {
     um.setUserUnlocked(true)
    }
   } finally {
+   um.setUserUnlocked(true)
+  }
+ }
+
+ @Test fun aCachedToneLargerThanTheLimitIsRefused() {
+  // The limit is 32 MiB. A sparse file is that long without taking the space, so the upper bound
+  // of the length check is reached for real rather than reasoned about.
+  val c=RuntimeEnvironment.getApplication() as Context
+  val um=shadowOf(c.getSystemService(UserManager::class.java));um.setUserUnlocked(true)
+  val uri=Uri.parse("content://synthetic/alarm/huge")
+  shadowOf(c.contentResolver).registerInputStream(uri,java.io.ByteArrayInputStream(byteArrayOf(1)))
+  AlarmSound.save(c,uri)
+  AlarmBootMirror.sound(c)
+  val target=java.io.File(c.createDeviceProtectedStorageContext().filesDir,"alarm-tone.bin")
+  target.delete()
+  java.io.RandomAccessFile(target,"rw").use { it.setLength(33L * 1024 * 1024) }
+  val meta=c.createDeviceProtectedStorageContext().getSharedPreferences("alarm-tone-cache",0)
+  meta.edit().putString("choice",AlarmSound.playbackUri(c).toString())
+   .putString("sha256","whatever").commit()
+  try {
+   um.setUserUnlocked(false)
+   assertNull("a tone past the size limit is not playable", AlarmBootAudio.lockedFile(c))
+  } finally {
+   target.delete()
    um.setUserUnlocked(true)
   }
  }
