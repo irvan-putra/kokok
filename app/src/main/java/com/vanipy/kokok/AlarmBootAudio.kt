@@ -26,6 +26,12 @@ object AlarmBootAudio {
      */
     internal var openTone: (Context, android.net.Uri) -> java.io.InputStream? =
         { c, uri -> c.contentResolver.openInputStream(uri) }
+    /**
+     * The atomic file the tone is written through. A test swaps it for one whose write fails, which
+     * is the only way to see the cleanup: a full disk cannot be asked for on demand. The same shape
+     * as SleepStore.atomicFor, and the default is the real AtomicFile at the real path.
+     */
+    internal var atomicFor: (File) -> AtomicFile = { AtomicFile(it) }
 
     @Synchronized fun refresh(c: Context) {
         if (!unlocked(c)) return
@@ -35,7 +41,7 @@ object AlarmBootAudio {
         val meta = metadata(c)
         // Invalidate first. A failed refresh must never play an older choice.
         check(meta.edit().clear().commit())
-        val atomic = AtomicFile(file(c))
+        val atomic = atomicFor(file(c))
         var output: java.io.FileOutputStream? = null
         try {
             require(actual != null && actual.scheme == "content")

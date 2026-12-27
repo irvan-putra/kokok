@@ -183,4 +183,33 @@ class AlarmBootAudioTest {
    um.setUserUnlocked(true)
   }
  }
+
+ @Test fun aWriteThatFailsHalfwayLeavesNoPlayableTone() {
+  // The stream exists and the write into it fails, which is the only path where the cleanup has a
+  // stream to fail. The atomic file is a seam for exactly this, as it is in SleepStore.
+  val c=RuntimeEnvironment.getApplication() as Context
+  val um=shadowOf(c.getSystemService(UserManager::class.java));um.setUserUnlocked(true)
+  val uri=Uri.parse("content://synthetic/alarm/failing")
+  shadowOf(c.contentResolver).registerInputStream(uri,java.io.ByteArrayInputStream(byteArrayOf(1,2,3,4)))
+  AlarmSound.save(c,uri)
+  val original=AlarmBootAudio.atomicFor
+  AlarmBootAudio.atomicFor = { base ->
+   object : android.util.AtomicFile(base) {
+    override fun startWrite(): java.io.FileOutputStream {
+     val real = super.startWrite()
+     return object : java.io.FileOutputStream(real.fd) {
+      override fun write(b: ByteArray) { throw java.io.IOException("the disk is full") }
+     }
+    }
+   }
+  }
+  try {
+   AlarmBootAudio.refresh(c)
+  } finally {
+   AlarmBootAudio.atomicFor = original
+  }
+  um.setUserUnlocked(false)
+  assertNull("a write that failed leaves nothing playable", AlarmBootAudio.lockedFile(c))
+  um.setUserUnlocked(true)
+ }
 }
