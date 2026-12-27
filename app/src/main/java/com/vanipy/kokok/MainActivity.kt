@@ -252,8 +252,11 @@ class MainActivity : Activity() {
 
     private fun reviewPairing(raw: String) {
         val config = try { PairingConfig.parse(raw) } catch (e: Exception) {
+            // Every throw out of PairingConfig.parse carries its own message (the size check,
+            // the URL checks, org.json's own messages, and the keyset checks), so the dialog
+            // shows that message. A generic stand-in here would be a branch nothing can reach.
             AlertDialog.Builder(this).setTitle("Pairing not imported")
-                .setMessage(e.message ?: "Invalid configuration")
+                .setMessage(e.message)
                 .setPositiveButton("OK", null).show()
             return
         }
