@@ -18,11 +18,15 @@ import com.google.android.gms.location.SleepSegmentRequest
 object SleepMonitoring {
     fun permission(c: Context) = Build.VERSION.SDK_INT >= 29 &&
         c.checkSelfPermission(Manifest.permission.ACTIVITY_RECOGNITION) == PackageManager.PERMISSION_GRANTED
+    /** Whether Play services is usable here. Named so a test can answer it either way. */
+    internal var playCode: (Context) -> Int = { c ->
+        GoogleApiAvailability.getInstance().isGooglePlayServicesAvailable(c)
+    }
     fun unavailable(c: Context): String? {
         if (Build.VERSION.SDK_INT < 29) return "Sleep estimates need Android 10 or later. Alarms still work."
         if (!SleepStore.unlocked(c)) return "Unlock phone before enabling sleep estimates."
         return try {
-            val code = GoogleApiAvailability.getInstance().isGooglePlayServicesAvailable(c)
+            val code = playCode(c)
             if (code == ConnectionResult.SUCCESS) null else "Google Play services unavailable or needs an update (code $code). Alarms unchanged."
         } catch (e: Exception) { "Sleep provider unavailable. Alarms unchanged." }
     }
@@ -30,6 +34,18 @@ object SleepMonitoring {
         val flags = PendingIntent.FLAG_UPDATE_CURRENT or if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0
         return PendingIntent.getBroadcast(c, 704, Intent(c, SleepUpdateReceiver::class.java).setAction(SleepUpdateReceiver.ACTION), flags)
     }
+    /**
+     * The two provider calls, named so a test can answer them: Google's service decides whether a
+     * subscription succeeds, fails or throws, and on the CI image it answers one way and never the
+     * other, so the arms below are driven here with the answer supplied.
+     */
+    internal var request: (Context, PendingIntent) -> com.google.android.gms.tasks.Task<Void> = { c, pi ->
+        ActivityRecognition.getClient(c).requestSleepSegmentUpdates(pi, SleepSegmentRequest.getDefaultSleepSegmentRequest())
+    }
+    internal var remove: (Context, PendingIntent) -> com.google.android.gms.tasks.Task<Void> = { c, pi ->
+        ActivityRecognition.getClient(c).removeSleepSegmentUpdates(pi)
+    }
+
     fun register(c: Context, done: () -> Unit = {}) {
         if (!SleepStore.enabled(c)) { done(); return }
         val no = unavailable(c)
@@ -39,7 +55,7 @@ object SleepMonitoring {
         }
         val generation = SleepStore.generation(c)
         try {
-            ActivityRecognition.getClient(c).requestSleepSegmentUpdates(callback(c), SleepSegmentRequest.getDefaultSleepSegmentRequest())
+            request(c, callback(c))
                 .addOnSuccessListener {
                     if (SleepStore.enabled(c) && SleepStore.generation(c) == generation)
                         SleepStore.status(c, "Subscribed. Waiting for provider estimates; timing and detection are not guaranteed.")
@@ -57,7 +73,7 @@ object SleepMonitoring {
     fun unregister(c: Context, done: () -> Unit = {}) {
         if (Build.VERSION.SDK_INT < 29) { done(); return }
         try {
-            ActivityRecognition.getClient(c).removeSleepSegmentUpdates(callback(c))
+            remove(c, callback(c))
                 .addOnSuccessListener { done() }
                 .addOnFailureListener {
                     if (!SleepStore.enabled(c)) SleepStore.status(c, "Off locally; provider removal failed. Incoming updates are ignored. Retry stop to remove subscription.")
