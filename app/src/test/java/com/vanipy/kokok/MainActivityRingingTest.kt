@@ -101,6 +101,7 @@ class MainActivityRingingTest {
     fun thePreviewStartsAndItsOwnTimeoutStopsIt() {
         val built = controller()
         val activity = built.get()
+        (activity as MainActivity).showSection("sound")
         click(activity, "preview alarm sound (up to 10 s)")
         assertTrue(org.robolectric.shadows.ShadowLog.getLogsForTag("KokokAlarmAudio")
             .any { it.msg.contains("preview playback started") })
@@ -114,6 +115,7 @@ class MainActivityRingingTest {
     fun aPreviewIsRefusedWhileAnAlarmRings() {
         AlarmRinger.start(context)
         val activity = start()
+        (activity as MainActivity).showSection("sound")
         click(activity, "preview alarm sound (up to 10 s)")
         assertTrue(org.robolectric.shadows.ShadowToast.getTextOfLatestToast().contains("Dismiss or snooze"))
     }
@@ -126,7 +128,7 @@ class MainActivityRingingTest {
             context.feedUrl = "https://127.0.0.1:1/feed" // nothing listens there
         }
         val activity = start()
-        click(activity, "Sync Alarms & Reminders")
+        click(activity, "sync now")
         Thread.sleep(800)
         shadowOf(Looper.getMainLooper()).idle()
         assertTrue(context.lastSyncStatus.isNotEmpty() || buttons(activity).isNotEmpty())
@@ -137,6 +139,7 @@ class MainActivityRingingTest {
         shadowOf(context).grantPermissions(Manifest.permission.RECORD_AUDIO)
         NightNoiseService.classifierFactory = { null }
         val activity = start()
+        (activity as MainActivity).showSection("noise")
         click(activity, "start night listening")
         val dialog = ShadowAlertDialog.getLatestAlertDialog()
         assertTrue(dialog != null && dialog!!.isShowing)
@@ -167,6 +170,7 @@ class MainActivityRingingTest {
     @Test
     fun thePickerAnswerWithNoUriLeavesTheSoundAlone() {
         val activity = start()
+        (activity as MainActivity).showSection("sound")
         click(activity, "choose alarm sound")
         val method = android.app.Activity::class.java.getDeclaredMethod("onActivityResult",
             Int::class.javaPrimitiveType, Int::class.javaPrimitiveType, Intent::class.java)

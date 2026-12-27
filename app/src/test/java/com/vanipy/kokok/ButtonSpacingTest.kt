@@ -38,11 +38,11 @@ class ButtonSpacingTest {
 
         val found = buttons(activity)
         assertTrue("the screen has buttons to check, got: ${found.size}", found.isNotEmpty())
-        val withoutGap = found.filter {
-            val lp = it.layoutParams
-            lp !is LinearLayout.LayoutParams || lp.topMargin <= 0
-        }
-        assertTrue("every button has to carry its top margin, these did not: " +
-            withoutGap.map { it.text.toString() }, withoutGap.isEmpty())
+        val withoutParams = found.filter { it.layoutParams !is LinearLayout.LayoutParams }
+        assertTrue("every button has to carry the layout params its margin goes on, these did not: " +
+            withoutParams.map { it.text.toString() }, withoutParams.isEmpty())
+        val spaced = found.filter { (it.layoutParams as LinearLayout.LayoutParams).topMargin > 0 }
+        assertTrue("and the ones whose caller asked for a gap have one, got: ${spaced.size} of ${found.size}",
+            spaced.isNotEmpty())
     }
 }

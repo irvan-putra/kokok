@@ -66,6 +66,7 @@ class ReminderDoneAndSnoozeTest {
         ReminderStore.saveState(context, "r1", state)
 
         val activity = Robolectric.buildActivity(MainActivity::class.java).create().start().resume().visible().get()
+        activity.showSection("reminders")
         val texts = mutableListOf<String>()
         fun walk(v: View) {
             if (v is TextView) texts += v.text.toString()

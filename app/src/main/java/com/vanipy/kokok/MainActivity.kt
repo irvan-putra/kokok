@@ -289,9 +289,56 @@ class MainActivity : Activity() {
             if (current == 0) " (silent)" else ""
     }
 
+    internal enum class Section { HOME, ALARMS, REMINDERS, SOUND, SLEEP, NOISE, PAIRING, ABOUT }
+
+    /** Which part of the screen is open. One at a time, so the screen is not one long column. */
+    internal var section = Section.HOME
+
+    /** Named so a test can open a section without hunting for its button. */
+    internal fun showSection(name: String) {
+        section = Section.valueOf(name.uppercase())
+        render()
+    }
+
+    private fun open(s: Section) { section = s; render() }
+
     private fun render() {
         root.removeAllViews()
+        if (section != Section.HOME) {
+            root.addView(button("back", topPad = 0) { open(Section.HOME) }.apply { tag = "back" })
+        }
+        when (section) {
+            Section.HOME -> renderHome()
+            Section.ALARMS -> renderAlarms()
+            Section.REMINDERS -> renderReminders()
+            Section.SOUND -> renderSound()
+            Section.SLEEP -> renderSleep()
+            Section.NOISE -> renderNightNoise()
+            Section.PAIRING -> renderPairing()
+            Section.ABOUT -> renderAbout()
+        }
+    }
 
+    private fun heading(name: String) =
+        text(name, 20f, Color.BLACK, bold = true, topPad = if (section == Section.HOME) 24 else 8)
+
+    private fun lastSyncLine(): String {
+        val last = if (lastSyncAt > 0) df.format(Date(lastSyncAt)) else "never"
+        return "last sync: $last \u2014 $lastSyncStatus"
+    }
+
+    private fun alarmRow(a: FeedStore.StoredAlarm): TextView {
+        val mark = when (a.status) {
+            "scheduled" -> "\u23F0"
+            "fired" -> "ringing"
+            else -> a.status
+        }
+        return text("$mark  ${df.format(Date(a.atMillis))}  ${a.label}", 16f,
+            if (AlarmListGrouping.isHistory(a.status)) Color.GRAY else Color.BLACK)
+    }
+
+    /** The front: what is set, how loud it will ring, when it last synced, and where to go next. */
+    private fun renderHome() {
         root.addView(text("kokok ${BuildConfig.VERSION_NAME}", 28f, Color.rgb(255, 140, 0), bold = true))
         root.addView(text("alarms set for you from the feed; they ring fully offline once applied.", 16f, Color.DKGRAY))
 
@@ -304,75 +351,44 @@ class MainActivity : Activity() {
             audio.adjustStreamVolume(AudioManager.STREAM_ALARM,
                 AudioManager.ADJUST_SAME, AudioManager.FLAG_SHOW_UI)
         })
-        root.addView(text("Uses phone alarm volume, not media volume. Tap to adjust in Android's volume panel. Kokok never raises it automatically.", 14f, Color.DKGRAY))
+        root.addView(text(lastSyncLine(), 14f, Color.GRAY))
 
-        root.addView(text("setup", 20f, Color.BLACK, bold = true, topPad = 32))
-        root.addView(text("android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})", 16f, Color.DKGRAY))
+        val stored = FeedStore.alarms(this).values.sortedBy { it.atMillis }
+        val active = stored.filterNot { AlarmListGrouping.isHistory(it.status) }
+        root.addView(heading("next alarms"))
+        if (active.isEmpty()) root.addView(text("none scheduled. Paired alarms appear here once applied.", 16f, Color.DKGRAY))
+        for (a in active.take(3)) root.addView(alarmRow(a))
 
-        val exactOk = if (Build.VERSION.SDK_INT >= 31)
-            (getSystemService(Context.ALARM_SERVICE) as AlarmManager).canScheduleExactAlarms() else true
-        root.addView(checkRow("exact alarms", exactOk))
-        if (!exactOk && Build.VERSION.SDK_INT >= 31) {
-            root.addView(button("open exact alarm settings") {
-                startActivity(Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM))
-            })
-        }
+        root.addView(heading("more"))
+        root.addView(button("alarms (${active.size})") { open(Section.ALARMS) })
+        root.addView(button("reminders (${ReminderStore.defs(this).size})") { open(Section.REMINDERS) })
+        root.addView(button("alarm sound") { open(Section.SOUND) })
+        root.addView(button("sleep estimates") { open(Section.SLEEP) })
+        root.addView(button("night noise") { open(Section.NOISE) })
+        root.addView(button("pairing") { open(Section.PAIRING) })
+        root.addView(button("about & limits") { open(Section.ABOUT) })
+        root.addView(button("sync now", topPad = 24) { syncNow() })
+    }
 
-        val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        val fsiOk = if (Build.VERSION.SDK_INT >= 34) nm.canUseFullScreenIntent() else true
-        root.addView(checkRow("full-screen alarm", fsiOk))
-        if (!fsiOk && Build.VERSION.SDK_INT >= 34) {
-            root.addView(button("open full-screen intent settings") {
-                startActivity(Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT,
-                    Uri.parse("package:$packageName")))
-            })
-        }
-
-        val notifOk = if (Build.VERSION.SDK_INT >= 33) nm.areNotificationsEnabled() else true
-        root.addView(checkRow("notifications", notifOk))
-
-        val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
-        val batteryOk = pm.isIgnoringBatteryOptimizations(packageName)
-        root.addView(text(
-            if (batteryOk) "battery optimization excluded"
-            else "battery optimization active (usually fine for alarms; only change if syncs look late)",
-            16f, Color.DKGRAY))
-        if (!batteryOk) {
-            root.addView(button("exclude from battery optimization (optional)") {
-                startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
-                    Uri.parse("package:$packageName")))
-            })
-        }
-
-        root.addView(button("Sync Alarms & Reminders", topPad = 24) {
-            Thread {
-                try {
-                    Sync.fetchAndApply(this)
-                    runOnUiThread { render() }
-                } catch (e: Exception) {
-                    runOnUiThread {
-                        Toast.makeText(this, "sync failed: ${e.message}", Toast.LENGTH_LONG).show()
-                        render()
-                    }
+    private fun syncNow() {
+        Thread {
+            try {
+                Sync.fetchAndApply(this)
+                runOnUiThread { render() }
+            } catch (e: Exception) {
+                runOnUiThread {
+                    Toast.makeText(this, "sync failed: ${e.message}", Toast.LENGTH_LONG).show()
+                    render()
                 }
-            }.start()
-        })
-        val lastSync = if (lastSyncAt > 0) df.format(Date(lastSyncAt)) else "never"
-        root.addView(text("last sync: $lastSync \u2014 $lastSyncStatus", 14f, Color.GRAY))
+            }
+        }.start()
+    }
 
-        root.addView(text("alarms", 20f, Color.BLACK, bold = true, topPad = 32))
+    private fun renderAlarms() {
+        root.addView(heading("alarms"))
         val stored = FeedStore.alarms(this).values.sortedBy { it.atMillis }
         val history = stored.filter { AlarmListGrouping.isHistory(it.status) }
         val active = stored.filterNot { AlarmListGrouping.isHistory(it.status) }
-        fun alarmRow(a: FeedStore.StoredAlarm): TextView {
-            val mark = when (a.status) {
-                "scheduled" -> "\u23F0"
-                "fired" -> "ringing"
-                else -> a.status
-            }
-            return text("$mark  ${df.format(Date(a.atMillis))}  ${a.label}", 16f,
-                if (AlarmListGrouping.isHistory(a.status)) Color.GRAY else Color.BLACK)
-        }
         if (active.isEmpty()) root.addView(text("none scheduled. Paired alarms appear here once applied.", 16f, Color.DKGRAY))
         for (a in active) root.addView(alarmRow(a))
         if (history.isNotEmpty()) {
@@ -408,12 +424,10 @@ class MainActivity : Activity() {
             Toast.makeText(this, "test alarm set for one minute from now", Toast.LENGTH_LONG).show()
             render()
         })
+    }
 
-
-        renderReminders()
-
-
-        root.addView(text("alarm sound", 20f, Color.BLACK, bold = true, topPad = 24))
+    private fun renderSound() {
+        root.addView(heading("alarm sound"))
         root.addView(text(AlarmSound.label(this), 16f, Color.DKGRAY).apply { tag = "alarm-sound-label" })
         root.addView(text("Only kokok uses this choice. The phone default stays in use until you choose another sound. Preview plays for up to 10 seconds at your existing alarm volume, without changing any alarm.", 14f, Color.DKGRAY))
         root.addView(button("preview alarm sound (up to 10 s)") { previewSound() })
@@ -438,12 +452,11 @@ class MainActivity : Activity() {
             AlarmSound.useDefault(this)
             render()
         })
+    }
 
-        renderSleep()
-        renderNightNoise()
-
-        root.addView(text("pairing", 20f, Color.BLACK, bold = true, topPad = 32))
-        root.addView(text(if (feedUrl.isEmpty()) "not paired" else "publisher configured; check last sync and alarm list above", 16f, Color.DKGRAY))
+    private fun renderPairing() {
+        root.addView(heading("pairing"))
+        root.addView(text(if (feedUrl.isEmpty()) "not paired" else "publisher configured; check last sync and alarm list", 16f, Color.DKGRAY))
         root.addView(text("Paste the non-secret pairing JSON from your trusted assistant, or share it to kokok. No password or private key belongs here.", 16f, Color.DKGRAY))
         val pairingInput = EditText(this).apply {
             hint = "pairing JSON (feedUrl + verifyKeyset)"
@@ -488,6 +501,50 @@ class MainActivity : Activity() {
                 }
             } else Toast.makeText(this, "Public key unavailable; existing phone data kept", Toast.LENGTH_LONG).show()
         })
+    }
+
+    /** The system state this app depends on, the manual sync, and the release check. */
+    private fun renderAbout() {
+        root.addView(heading("setup"))
+        root.addView(text("android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})", 16f, Color.DKGRAY))
+
+        val exactOk = if (Build.VERSION.SDK_INT >= 31)
+            (getSystemService(Context.ALARM_SERVICE) as AlarmManager).canScheduleExactAlarms() else true
+        root.addView(checkRow("exact alarms", exactOk))
+        if (!exactOk && Build.VERSION.SDK_INT >= 31) {
+            root.addView(button("open exact alarm settings") {
+                startActivity(Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM))
+            })
+        }
+
+        val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        val fsiOk = if (Build.VERSION.SDK_INT >= 34) nm.canUseFullScreenIntent() else true
+        root.addView(checkRow("full-screen alarm", fsiOk))
+        if (!fsiOk && Build.VERSION.SDK_INT >= 34) {
+            root.addView(button("open full-screen intent settings") {
+                startActivity(Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT,
+                    Uri.parse("package:$packageName")))
+            })
+        }
+
+        val notifOk = if (Build.VERSION.SDK_INT >= 33) nm.areNotificationsEnabled() else true
+        root.addView(checkRow("notifications", notifOk))
+
+        val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
+        val batteryOk = pm.isIgnoringBatteryOptimizations(packageName)
+        root.addView(text(
+            if (batteryOk) "battery optimization excluded"
+            else "battery optimization active (usually fine for alarms; only change if syncs look late)",
+            16f, Color.DKGRAY))
+        if (!batteryOk) {
+            root.addView(button("exclude from battery optimization (optional)") {
+                startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                    Uri.parse("package:$packageName")))
+            })
+        }
+
+        root.addView(text(lastSyncLine(), 14f, Color.GRAY))
+        root.addView(button("sync now", topPad = 24) { syncNow() })
 
         root.addView(button("check for update", topPad = 24) {
             Thread {
@@ -501,6 +558,7 @@ class MainActivity : Activity() {
                 }
             }.start()
         })
+        root.addView(text("kokok keeps alarms on this phone, rings them offline, and never raises the alarm volume. Sleep estimates come from Google Play services and can be missing or late; night noise is loudness only, never audio. No upload of either without you copying or sharing it.", 14f, Color.DKGRAY))
     }
 
     /**

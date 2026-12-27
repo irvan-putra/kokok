@@ -70,15 +70,17 @@ class MainActivityStatesTest {
     fun aLockedPhoneSeesBothSectionsLockedRatherThanWrongNumbers() {
         shadowOf(context.getSystemService(UserManager::class.java)).setUserUnlocked(false)
         val activity = start()
-        val shown = texts(activity)
-        assertTrue(shown.any { it.contains("Unlock phone to view or change sleep estimates") })
-        assertTrue(shown.any { it.contains("Unlock phone to view or change night noise levels") })
+        (activity as MainActivity).showSection("sleep")
+        assertTrue(texts(activity).any { it.contains("Unlock phone to view or change sleep estimates") })
+        (activity as MainActivity).showSection("noise")
+        assertTrue(texts(activity).any { it.contains("Unlock phone to view or change night noise levels") })
     }
 
     @Test
     fun aRunningNightNoiseSessionOffersStopInsteadOfStart() {
         NightNoiseService.active = true
         val activity = start()
+        (activity as MainActivity).showSection("noise")
         assertTrue(buttons(activity).any { it.text.toString() == "stop night listening" })
         buttons(activity).first { it.text.toString() == "stop night listening" }.performClick()
         shadowOf(Looper.getMainLooper()).idle()
@@ -90,6 +92,7 @@ class MainActivityStatesTest {
         shadowOf(context.getSystemService(PowerManager::class.java))
             .setIgnoringBatteryOptimizations(context.packageName, true)
         val activity = start()
+        (activity as MainActivity).showSection("about")
         assertTrue(texts(activity).any { it.contains("battery optimization excluded") })
         assertTrue(buttons(activity).none { it.text.toString().startsWith("exclude from battery") })
     }
@@ -125,6 +128,7 @@ class MainActivityStatesTest {
     fun anUnpairedPhoneOffersReviewRatherThanReplacement() {
         with(FeedStore) { context.feedUrl = "" }
         val activity = start()
+        (activity as MainActivity).showSection("pairing")
         assertTrue(buttons(activity).any { it.text.toString() == "review pairing" })
         assertTrue(texts(activity).any { it.contains("not paired") })
     }

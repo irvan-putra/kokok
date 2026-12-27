@@ -38,6 +38,7 @@ class AlarmSoundTest {
         val alarms = FeedStore.alarms(c)
         val controller = Robolectric.buildActivity(MainActivity::class.java).create().resume().visible()
         val a = controller.get()
+        a.showSection("sound")
         fun click(name: String) = views(a.findViewById(android.R.id.content)).filterIsInstance<Button>().single { it.text.toString() == name }.performClick()
         assertNull(AlarmSound.selected(c))
         click("choose alarm sound")

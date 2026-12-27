@@ -38,6 +38,7 @@ class KeysColdStartTest {
         assertEquals(saved, context.appKeyset)
         context.lastAppliedRev = 17
         val a = Robolectric.buildActivity(MainActivity::class.java).create().resume().visible().get()
+        a.showSection("pairing")
         val all = views(a.findViewById(android.R.id.content))
         val label = all.filterIsInstance<TextView>().single { it.tag == "phone-public-key" }
         assertTrue(label.isTextSelectable)
@@ -56,6 +57,7 @@ class KeysColdStartTest {
         context.getSharedPreferences("feed", Context.MODE_PRIVATE).edit().clear().commit()
         context.appKeyset = "synthetic-unreadable-state"
         val a = Robolectric.buildActivity(MainActivity::class.java).create().resume().visible().get()
+        a.showSection("pairing")
         val all = views(a.findViewById(android.R.id.content))
         assertTrue(all.filterIsInstance<TextView>().any { it.text.toString().startsWith("Public key unavailable.") })
         for (name in listOf("copy phone public pairing key", "share phone public pairing key")) {

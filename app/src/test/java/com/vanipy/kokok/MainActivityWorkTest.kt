@@ -97,7 +97,8 @@ class MainActivityWorkTest {
     fun theSyncButtonAppliesTheFeedItCanReach() {
         with(FeedStore) { context.feedUrl = serveFeed() }
         val activity = start()
-        click(activity, "Sync Alarms & Reminders")
+        (activity as MainActivity).showSection("home")
+        click(activity, "sync now")
         settle(1200)
         assertTrue(FeedStore.alarms(context).containsKey("t-0001"))
         assertEquals(1L, context.lastAppliedRev)
@@ -108,6 +109,7 @@ class MainActivityWorkTest {
     fun thePairingDialogInstallsWhatWasPastedAndSyncsIt() {
         val feed = serveFeed()
         val activity = start()
+        (activity as MainActivity).showSection("pairing")
         val input = run {
             val found = mutableListOf<EditText>()
             fun walk(v: View) {
@@ -136,6 +138,7 @@ class MainActivityWorkTest {
     fun theSoundPreviewStartsAndStops() {
         AlarmSound.useDefault(context)
         val activity = start()
+        (activity as MainActivity).showSection("sound")
         click(activity, "preview alarm sound (up to 10 s)")
         click(activity, "stop sound preview")
         // the preview is the phone's player; what this screen must do is survive both paths and
@@ -162,6 +165,7 @@ class MainActivityWorkTest {
     @Test
     fun choosingASoundHandlesThePickersAnswerBothWays() {
         val activity = start()
+        (activity as MainActivity).showSection("sound")
         click(activity, "choose alarm sound")
         val method = android.app.Activity::class.java.getDeclaredMethod("onActivityResult",
             Int::class.javaPrimitiveType, Int::class.javaPrimitiveType, Intent::class.java)
@@ -184,6 +188,7 @@ class MainActivityWorkTest {
         // phone this app cannot see. Each refusal has a message the user needs, so each path is
         // driven rather than assumed.
         val activity = start()
+        (activity as MainActivity).showSection("sound")
         val savedPick = activity.pickSound
         val savedCopy = activity.copyText
         val savedShare = activity.shareText
@@ -192,6 +197,7 @@ class MainActivityWorkTest {
             activity.copyText = { _, _ -> throw IllegalStateException("no clipboard") }
             activity.shareText = { _ -> throw IllegalStateException("no share sheet") }
             click(activity, "choose alarm sound")
+            (activity as MainActivity).showSection("pairing")
             click(activity, "copy phone public pairing key")
             click(activity, "share phone public pairing key")
         } finally {
@@ -199,6 +205,7 @@ class MainActivityWorkTest {
             activity.copyText = savedCopy
             activity.shareText = savedShare
         }
+        (activity as MainActivity).showSection("sound")
         assertTrue("the screen must survive every refused hand-off",
             buttons(activity).any { it.text.toString() == "choose alarm sound" })
     }

@@ -55,6 +55,7 @@ class SoundPreviewTest {
     @Test
     fun aPreviewPlayerThatReportsAnErrorIsExplainedAndReleased() {
         val activity = Robolectric.buildActivity(MainActivity::class.java).create().start().resume().visible().get()
+        (activity as MainActivity).showSection("sound")
         val player = FakePlayer()
         activity.newPreviewPlayer = { player }
 

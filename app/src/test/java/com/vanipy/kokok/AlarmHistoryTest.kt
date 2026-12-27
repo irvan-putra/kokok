@@ -23,6 +23,7 @@ class AlarmHistoryTest {
    "synthetic-snooze" to FeedStore.StoredAlarm("synthetic-snooze","fictional snooze",now+30000,9,"scheduled",local=false,snoozed=true),
    "synthetic-fired" to FeedStore.StoredAlarm("synthetic-fired","fictional ringing",now,9,"fired",local=false))
   FeedStore.saveAlarms(c,rows);val a=Robolectric.buildActivity(MainActivity::class.java).create().resume().visible().get()
+  a.showSection("alarms")
   val root=a.findViewById<ViewGroup>(android.R.id.content)
   assertTrue(root.findViewWithTag<View>("alarm-history-row")==null)
   root.findViewWithTag<View>("alarm-history-toggle").performClick()

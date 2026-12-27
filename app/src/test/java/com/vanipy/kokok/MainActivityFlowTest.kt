@@ -118,12 +118,17 @@ class MainActivityFlowTest {
         seed()
         val activity = start()
         // The rows always exist; the buttons beside them depend on what the phone reports.
+        // They live in the about section, which also carries the manual sync.
+        (activity as MainActivity).showSection("about")
         val texts = allViews(activity.findViewById<View>(android.R.id.content))
             .filterIsInstance<TextView>().map { it.text.toString() }
         assertTrue(texts.any { it.startsWith("\u2713") || it.startsWith("\u2717") })
 
+        (activity as MainActivity).showSection("home")
         click(activity, "adjust alarm volume")
+        (activity as MainActivity).showSection("alarms")
         click(activity, "test alarm (rings in 60 s)")
+        (activity as MainActivity).showSection("about")
         assertTrue(FeedStore.alarms(context).values.any { it.label == "test alarm" })
 
         for (label in listOf("open exact alarm settings", "open full-screen intent settings",
@@ -136,6 +141,7 @@ class MainActivityFlowTest {
     fun alarmHistoryExpandsAndClears() {
         seed()
         val activity = start()
+        (activity as MainActivity).showSection("alarms")
         click(activity, "show alarm history (1)")
         assertTrue(labels(activity).contains("hide alarm history (1)"))
         click(activity, "hide alarm history (1)")
@@ -151,6 +157,7 @@ class MainActivityFlowTest {
     fun sleepSectionButtonsAndPermissionAnswer() {
         seed()
         val activity = start()
+        (activity as MainActivity).showSection("sleep")
         click(activity, "copy private sleep summary")
         click(activity, "stop sleep estimates")
 
@@ -182,6 +189,7 @@ class MainActivityFlowTest {
     fun nightNoiseSectionButtonsAndPermissionAnswer() {
         seed()
         val activity = start()
+        (activity as MainActivity).showSection("noise")
         click(activity, "copy private night noise summary")
 
         if (labels(activity).contains("start night listening")) {
@@ -211,6 +219,7 @@ class MainActivityFlowTest {
     fun soundChoiceAndPreview() {
         seed()
         val activity = start()
+        (activity as MainActivity).showSection("sound")
         click(activity, "preview alarm sound (up to 10 s)")
         click(activity, "stop sound preview")
         click(activity, "choose alarm sound")
@@ -229,6 +238,7 @@ class MainActivityFlowTest {
     fun pairingReviewAcceptsValidTextAndRejectsJunk() {
         seed()
         val activity = start()
+        (activity as MainActivity).showSection("pairing")
         val input = allViews(activity.findViewById<View>(android.R.id.content))
             .filterIsInstance<EditText>().first()
         input.setText("not json")
@@ -272,6 +282,7 @@ class MainActivityFlowTest {
     fun publicKeyCopyAndShare() {
         seed()
         val activity = start()
+        (activity as MainActivity).showSection("pairing")
         click(activity, "copy phone public pairing key")
         click(activity, "share phone public pairing key")
         assertNotNull(shadowOf(activity).nextStartedActivity)

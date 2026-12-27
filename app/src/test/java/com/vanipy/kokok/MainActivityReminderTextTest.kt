@@ -59,6 +59,7 @@ class MainActivityReminderTextTest {
 
     @Test
     fun eachReminderStateReadsAsItsOwnWords() {
+        // the reminder rows live in their own section now
         val now = System.currentTimeMillis()
         ReminderStore.saveDefs(context, mapOf(
             "done" to def("done"),
@@ -72,7 +73,9 @@ class MainActivityReminderTextTest {
         })
         ReminderStore.saveState(context, "waiting", ReminderModel.State().also { it.awaitingDate = today() })
 
-        val shown = texts(start())
+        val activity = start()
+        (activity as MainActivity).showSection("reminders")
+        val shown = texts(activity)
 
         assertTrue("a reminder done today says so, got: $shown", shown.any { it.contains("done today") })
         assertTrue("one waiting on its again delay says when, got: $shown", shown.any { it.contains("again ") })
@@ -83,7 +86,9 @@ class MainActivityReminderTextTest {
     fun aRingingReminderShowsTheBellAndAQuietOneDoesNot() {
         ReminderStore.saveDefs(context, mapOf("loud" to def("loud", ring = true), "quiet" to def("quiet")))
 
-        val shown = texts(start())
+        val activity = start()
+        (activity as MainActivity).showSection("reminders")
+        val shown = texts(activity)
 
         assertTrue("a reminder that rings is marked with the bell, got: $shown",
             shown.any { it.contains("\u23F0") })
