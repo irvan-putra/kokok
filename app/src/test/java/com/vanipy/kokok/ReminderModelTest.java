@@ -165,4 +165,13 @@ public class ReminderModelTest {
                 ReminderModel.endOfDay(now, UTC),
                 ReminderModel.nextAvailableMillis(r, s, now, UTC));
     }
+
+    @Test
+    public void aCheckinWhoseGapHasPassedIsAvailableNow() throws Exception {
+        ReminderModel.Reminder r = daily(13, 5);
+        ReminderModel.State s = new ReminderModel.State();
+        long now = at(2026, 3, 10, 14, 0);
+        s.lastMillis.put(ReminderModel.dateString(now, UTC), now - 90 * 60_000L);
+        assertEquals(0, ReminderModel.nextAvailableMillis(r, s, now, UTC));
+    }
 }

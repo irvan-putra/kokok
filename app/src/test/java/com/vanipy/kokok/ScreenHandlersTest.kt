@@ -10,6 +10,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
+import com.vanipy.kokok.FeedStore.lastSyncAt
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -231,5 +232,42 @@ class ScreenHandlersTest {
 
         val said = org.robolectric.shadows.ShadowToast.getTextOfLatestToast()
         assertTrue("a found release has to be named, got: $said", said != null && said.contains("9.9.9"))
+    }
+
+    @Test
+    fun aLouderAlarmVolumeIsShownWithoutTheSilentNote() {
+        val audio = context.getSystemService(android.content.Context.AUDIO_SERVICE) as android.media.AudioManager
+        audio.setStreamVolume(android.media.AudioManager.STREAM_ALARM, 4, 0)
+        val activity = start()
+        activity.showSection("home")
+        shadowOf(Looper.getMainLooper()).idle()
+
+        val shown = views(activity).filterIsInstance<android.widget.TextView>().map { it.text.toString() }
+        assertTrue("the volume row reads the level without calling it silent, got: $shown",
+            shown.any { it.startsWith("4 /") && !it.contains("silent") })
+    }
+
+    @Test
+    fun anOlderSyncIsDatedRatherThanClocked() {
+        context.lastSyncAt = System.currentTimeMillis() - 3L * 24 * 3600 * 1000
+        val activity = start()
+        activity.showSection("home")
+        shadowOf(Looper.getMainLooper()).idle()
+
+        val shown = views(activity).filterIsInstance<android.widget.TextView>().map { it.text.toString() }
+        assertTrue("an old sync has to be dated, got: $shown",
+            shown.any { it.startsWith("last sync: ") && it.contains("Dec") })
+    }
+
+    @Test
+    fun theAboutSectionNamesTheLastSyncWhenThereIsOne() {
+        context.lastSyncAt = System.currentTimeMillis() - 60_000
+        val activity = start()
+        activity.showSection("about")
+        shadowOf(Looper.getMainLooper()).idle()
+
+        val shown = views(activity).filterIsInstance<android.widget.TextView>().map { it.text.toString() }
+        assertTrue("the about section carries the full last-sync line, got: $shown",
+            shown.any { it.startsWith("last sync: ") && !it.contains("never") })
     }
 }
