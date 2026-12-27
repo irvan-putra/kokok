@@ -248,6 +248,12 @@ class MainActivity : Activity() {
      * that explains "Pairing could not be saved" is otherwise reachable only by a failing disk.
      */
     internal var installPairing: (Context, PairingConfig) -> Boolean = { c, config -> PairingStore.install(c, config) }
+    /**
+     * The first sync after a pairing, named so a test can answer it: the arm where that sync
+     * succeeds is otherwise reachable only with a working feed server behind it. Defaults to the
+     * real call, and the thread above calls it exactly where it called Sync.fetchAndApply.
+     */
+    internal var firstSync: (Context) -> Unit = { c -> Sync.fetchAndApply(c) }
 
     private fun reviewPairing(raw: String) {
         val config = try { PairingConfig.parse(raw) } catch (e: Exception) {
@@ -280,7 +286,7 @@ class MainActivity : Activity() {
                         Sync.scheduleJob(this)
                         // runCatching, not try/catch: the failure is handled inside the call, so this
                         // line completes either way and a report can tell it ran.
-                        val fetched = runCatching { Sync.fetchAndApply(this) }
+                        val fetched = runCatching { firstSync(this) }
                         fetched.exceptionOrNull()?.let { e ->
                             with(FeedStore) { lastSyncStatus = "paired; first sync failed: ${e.javaClass.simpleName}" }
                         }

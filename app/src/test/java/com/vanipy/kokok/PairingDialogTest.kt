@@ -93,4 +93,33 @@ class PairingDialogTest {
             toast == "Pairing could not be saved")
         assertTrue("and nothing is left paired", context.feedUrl.isEmpty())
     }
+
+    @Test
+    fun aFirstSyncThatSucceedsIsNotReportedAsAFailure() {
+        // The other side of the same arm: the first sync answers without throwing, so the screen
+        // must not claim it failed. The seam stands in for the feed server, so nothing here needs
+        // TLS or a signed feed to be about the branch it is testing.
+        val config = """{"feedUrl":"https://127.0.0.1:1/feed.json","verifyKeyset":${
+            TestTlsServer.fixture("sign-pub.json")
+        }}"""
+        val share = Intent(context, MainActivity::class.java)
+            .setAction(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, config)
+        val activity = Robolectric.buildActivity(MainActivity::class.java, share)
+            .create().start().resume().visible().get()
+        var ran = false
+        activity.firstSync = { ran = true }
+
+        val dialog = org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog()
+        assertNotNull("the review has to appear for a shared configuration", dialog)
+        org.robolectric.shadows.ShadowLooper.idleMainLooper()
+        dialog!!.getButton(DialogInterface.BUTTON_POSITIVE).performClick()
+
+        val deadline = System.currentTimeMillis() + 10_000
+        while (System.currentTimeMillis() < deadline && !ran) Thread.sleep(50)
+        org.robolectric.shadows.ShadowLooper.idleMainLooper()
+
+        assertTrue("the first sync has to be attempted", ran)
+        assertTrue("a sync that did not throw is not a failure, got: " + context.lastSyncStatus,
+            !context.lastSyncStatus.startsWith("paired; first sync failed"))
+    }
 }
