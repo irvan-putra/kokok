@@ -60,15 +60,6 @@ class AlarmToneEdgesTest {
             metaPrefs().getString("resolved", null) == null)
     }
 
-    @Test
-    fun aChosenSoundWithNoTitleReadsAsTheChosenDeviceSound() {
-        soundPrefs().edit().putString("uri", "content://media/internal/audio/media/999999").commit()
-
-        val label = AlarmSound.label(context)
-
-        assertTrue("a chosen sound with no title still has to read as a choice, got: $label",
-            label == "chosen device alarm sound" || label.isNotEmpty())
-    }
 
     @Test
     fun aToneThatCachesCleanlyIsKeptForLockedBoot() {
@@ -140,64 +131,80 @@ class AlarmToneEdgesTest {
     }
 
     @Test
-    fun aChosenSoundWithATitleReadsAsThatTitle() {
-        val originalTitle = AlarmSound.ringtoneTitle
-        AlarmSound.ringtoneTitle = { _, _ -> "Bells" }
-        soundPrefs().edit().putString("uri", "content://test/tone").commit()
-        try {
-            assertTrue("a chosen sound with a title reads as the title, got: ${AlarmSound.label(context)}",
-                AlarmSound.label(context) == "Bells")
-        } finally {
-            AlarmSound.ringtoneTitle = originalTitle
-        }
+    fun aChosenSoundKeepsTheNameTheProviderGaveIt() {
+        val uri = android.net.Uri.parse("content://tones/bells")
+        val cursor = org.robolectric.fakes.RoboCursor()
+        cursor.setColumnNames(listOf(android.provider.OpenableColumns.DISPLAY_NAME))
+        cursor.setResults(arrayOf(arrayOf<Any>("Bells at the door.mp3")))
+        shadowOf(context.contentResolver).setCursor(uri, cursor)
+
+        AlarmSound.save(context, uri)
+
+        assertTrue("the chosen tone is named by the provider, got: ${AlarmSound.label(context)}",
+            AlarmSound.label(context) == "Bells at the door.mp3")
     }
 
     @Test
-    fun thePhoneDefaultReadsWithItsTitleAndWithoutOne() {
-        val originalTitle = AlarmSound.ringtoneTitle
-        val originalDefault = AlarmSound.defaultAlarmUri
-        soundPrefs().edit().remove("uri").commit()
-        try {
-            AlarmSound.defaultAlarmUri = { android.net.Uri.parse("content://test/default") }
-            AlarmSound.ringtoneTitle = { _, _ -> "Morning" }
-            assertTrue("the default with a title names it, got: ${AlarmSound.label(context)}",
-                AlarmSound.label(context) == "phone default alarm sound: Morning")
-
-            AlarmSound.ringtoneTitle = { _, _ -> null }
-            assertTrue("the default with no title is still named, got: ${AlarmSound.label(context)}",
-                AlarmSound.label(context) == "phone default alarm sound")
-
-            AlarmSound.defaultAlarmUri = { null }
-            assertTrue("a phone with no default at all still has a label, got: ${AlarmSound.label(context)}",
-                AlarmSound.label(context) == "phone default alarm sound")
-        } finally {
-            AlarmSound.ringtoneTitle = originalTitle
-            AlarmSound.defaultAlarmUri = originalDefault
+    fun aNameThatCannotBeReadIsClosedAndLeavesTheChoiceNamed() {
+        // The row is there and reading it fails, which is the path where the cursor has to be
+        // closed on the way out.
+        val uri = android.net.Uri.parse("content://tones/broken")
+        val cursor = object : org.robolectric.fakes.RoboCursor() {
+            override fun getString(columnIndex: Int): String = throw IllegalStateException("the row is gone")
         }
+        cursor.setColumnNames(listOf(android.provider.OpenableColumns.DISPLAY_NAME))
+        cursor.setResults(arrayOf(arrayOf<Any>("Bells")))
+        shadowOf(context.contentResolver).setCursor(uri, cursor)
+
+        AlarmSound.save(context, uri)
+
+        assertTrue("a name that cannot be read still names the choice, got: ${AlarmSound.label(context)}",
+            AlarmSound.label(context) == "chosen device alarm sound")
     }
 
     @Test
-    fun aTitleLookupThatThrowsFallsBackToThePlainName() {
-        val originalTitle = AlarmSound.ringtoneTitle
-        AlarmSound.ringtoneTitle = { _, _ -> throw IllegalStateException("the ringtone is gone") }
-        soundPrefs().edit().putString("uri", "content://test/tone").commit()
-        try {
-            assertTrue("a lookup that throws still names the sound, got: ${AlarmSound.label(context)}",
-                AlarmSound.label(context) == "chosen device alarm sound")
-        } finally {
-            AlarmSound.ringtoneTitle = originalTitle
-        }
+    fun anEmptyNameAnswerStillLeavesTheChoiceNamed() {
+        // A provider that answers with no rows: the query works, there is simply no name to read.
+        val uri = android.net.Uri.parse("content://tones/silent")
+        val cursor = org.robolectric.fakes.RoboCursor()
+        cursor.setColumnNames(listOf(android.provider.OpenableColumns.DISPLAY_NAME))
+        shadowOf(context.contentResolver).setCursor(uri, cursor)
+
+        AlarmSound.save(context, uri)
+
+        assertTrue("no name in the answer still names the choice, got: ${AlarmSound.label(context)}",
+            AlarmSound.label(context) == "chosen device alarm sound")
     }
 
     @Test
-    fun aChosenSoundWithNoTitleFallsBackToItsOwnWords() {
-        // The title lookup is a seam so the tests above can answer it; this leaves it at the real
-        // implementation, which is the only way that line runs at all.
+    fun aProviderThatRefusesTheNameStillLeavesTheChoiceNamed() {
+        // A provider that throws on the name query is what a revoked permission looks like.
+        org.robolectric.shadows.ShadowContentResolver.registerProviderInternal("refusing",
+            object : android.content.ContentProvider() {
+                override fun onCreate() = true
+                override fun query(uri: android.net.Uri, projection: Array<out String>?,
+                    selection: String?, selectionArgs: Array<out String>?, sortOrder: String?):
+                    android.database.Cursor? = throw SecurityException("no such provider")
+                override fun getType(uri: android.net.Uri): String? = null
+                override fun insert(uri: android.net.Uri, values: android.content.ContentValues?) = null
+                override fun delete(uri: android.net.Uri, selection: String?, selectionArgs: Array<out String>?) = 0
+                override fun update(uri: android.net.Uri, values: android.content.ContentValues?,
+                    selection: String?, selectionArgs: Array<out String>?) = 0
+            })
+        val uri = android.net.Uri.parse("content://refusing/tone")
+
+        AlarmSound.save(context, uri)
+
+        assertTrue("a refused name still names the choice, got: ${AlarmSound.label(context)}",
+            AlarmSound.label(context) == "chosen device alarm sound")
+    }
+
+    @Test
+    fun aChoiceSavedBeforeNamesWereStoredStillReadsAsAChoice() {
+        // No migration: the uri is there, the name is not, and the label says something sensible.
         soundPrefs().edit().putString("uri", "content://media/internal/audio/media/9999").commit()
 
-        val label = AlarmSound.label(context)
-
-        assertTrue("a chosen sound with no readable title says so, got: $label",
-            label == "chosen device alarm sound")
+        assertTrue("an older choice still reads as a choice, got: ${AlarmSound.label(context)}",
+            AlarmSound.label(context) == "chosen device alarm sound")
     }
 }

@@ -10,28 +10,35 @@ object AlarmSound {
     fun selected(context: Context): Uri? = AlarmBootMirror.sound(context)?.let(Uri::parse)
     fun playbackUri(context: Context): Uri = selected(context)
         ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
+    /**
+     * The chosen tone's own name, from the content provider rather than from a Ringtone object:
+     * a provider answers a query in a test, where RingtoneManager cannot hand one over at all.
+     */
+    private fun displayName(context: Context, uri: Uri): String? = try {
+        context.contentResolver
+            .query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)
+            ?.use { c -> if (c.moveToFirst()) c.getString(0) else null }
+    } catch (e: Exception) { null }
+
     fun save(context: Context, uri: Uri) {
         require(uri.scheme == "content") { "Choose a device alarm sound" }
-        require(prefs(context).edit().putString("uri", uri.toString()).commit()) { "Sound could not be saved" }
+        val name = displayName(context, uri)
+        require(prefs(context).edit().putString("uri", uri.toString())
+            .putString("name", name).commit()) { "Sound could not be saved" }
         AlarmBootMirror.sound(context)
         AlarmBootAudio.refresh(context)
     }
-    fun useDefault(context: Context) { prefs(context).edit().remove("uri").commit(); AlarmBootMirror.sound(context); AlarmBootAudio.refresh(context) }
+    fun useDefault(context: Context) {
+        prefs(context).edit().remove("uri").remove("name").commit()
+        AlarmBootMirror.sound(context); AlarmBootAudio.refresh(context)
+    }
     /**
-     * The system's default alarm tone and the ringtone object behind a uri. Named so a test can
-     * answer the ways this can go: no default at all, a tone with no title, and a lookup that throws.
+     * What the screen shows for the current choice. The name comes from what was stored when the
+     * tone was chosen, so an alarm saved before names were stored still reads as a choice rather
+     * than an empty line, and nothing here reaches for a Ringtone.
      */
-    internal var defaultAlarmUri: (Context) -> android.net.Uri? =
-        { c -> RingtoneManager.getActualDefaultRingtoneUri(c, RingtoneManager.TYPE_ALARM) }
-
-    internal var ringtoneTitle: (Context, android.net.Uri) -> String? =
-        { c, uri -> RingtoneManager.getRingtone(c, uri)?.getTitle(c) }
-
     fun label(context: Context): String {
-        val uri = selected(context)
-        val actual = uri ?: defaultAlarmUri(context)
-        val title = try { actual?.let { ringtoneTitle(context, it) } } catch (e: Exception) { null }
-        return if (uri == null) "phone default alarm sound" + (title?.let { ": $it" } ?: "")
-        else title ?: "chosen device alarm sound"
+        val uri = selected(context) ?: return "phone default alarm sound"
+        return prefs(context).getString("name", null) ?: "chosen device alarm sound"
     }
 }
