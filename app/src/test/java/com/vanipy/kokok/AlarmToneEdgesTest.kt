@@ -3,12 +3,15 @@ package com.vanipy.kokok
 import android.content.Context
 import org.junit.After
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 /**
@@ -107,6 +110,32 @@ class AlarmToneEdgesTest {
                 metaPrefs().getString("sha256", null) == null)
         } finally {
             AlarmBootAudio.openTone = original
+        }
+    }
+
+    private fun cacheARecord(bytes: ByteArray) {
+        val digest = java.security.MessageDigest.getInstance("SHA-256").digest(bytes)
+            .joinToString("") { "%02x".format(it) }
+        toneFile().parentFile?.mkdirs()
+        toneFile().writeBytes(bytes)
+        metaPrefs().edit()
+            .putString("choice", AlarmSound.playbackUri(context).toString())
+            .putString("sha256", digest)
+            .commit()
+    }
+
+    @Test
+    fun aCachedToneIsHandedOverBeforeUnlockAndRefusedWhenItIsGone() {
+        val bytes = byteArrayOf(1, 2, 3, 4)
+        cacheARecord(bytes)
+        shadowOf(context.getSystemService(android.os.UserManager::class.java)).setUserUnlocked(false)
+        try {
+            assertNotNull("a cached tone that matches its record is handed over",
+                AlarmBootAudio.lockedFile(context))
+            toneFile().delete()
+            assertNull("a tone that is gone is not handed over", AlarmBootAudio.lockedFile(context))
+        } finally {
+            shadowOf(context.getSystemService(android.os.UserManager::class.java)).setUserUnlocked(true)
         }
     }
 }

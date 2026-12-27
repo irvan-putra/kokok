@@ -270,4 +270,34 @@ class ScreenHandlersTest {
         assertTrue("the about section carries the full last-sync line, got: $shown",
             shown.any { it.startsWith("last sync: ") && !it.contains("never") })
     }
+
+    @Test
+    fun theSleepSectionSaysWhenThePermissionIsMissing() {
+        SleepStore.setEnabled(context, true)
+        shadowOf(context).denyPermissions(android.Manifest.permission.ACTIVITY_RECOGNITION)
+        try {
+            val activity = start()
+            activity.showSection("sleep")
+            val shown = views(activity).filterIsInstance<android.widget.TextView>().map { it.text.toString() }
+            assertTrue("a missing permission has to be said, got: $shown",
+                shown.any { it.contains("Physical activity permission") })
+        } finally {
+            SleepStore.setEnabled(context, false)
+        }
+    }
+
+    @Test
+    fun anUpdateCheckThatFailsIsReportedAsNoNewerRelease() {
+        val activity = start()
+        activity.checkForUpdate = { throw java.io.IOException("the network is down") }
+        activity.showSection("about")
+
+        click(activity, "check for update")
+        Thread.sleep(200)
+        shadowOf(Looper.getMainLooper()).idle()
+
+        val said = org.robolectric.shadows.ShadowToast.getTextOfLatestToast()
+        assertTrue("a failed check reads as no newer release, got: $said",
+            said != null && said.contains("no newer release"))
+    }
 }

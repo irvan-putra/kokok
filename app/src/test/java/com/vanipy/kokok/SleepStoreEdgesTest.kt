@@ -81,4 +81,29 @@ class SleepStoreEdgesTest {
         assertTrue(summary.contains("Sleep not detected"))
         assertTrue(summary.contains("Unavailable estimate (provider status 5)"))
     }
+
+    @Test
+    fun aLockedPhoneKeepsTheStatusItHasRatherThanTakingANewOne() {
+        SleepStore.setEnabled(context, true)
+        val before = SleepStore.status(context)
+        userManager.setUserUnlocked(false)
+        try {
+            SleepStore.status(context, "a message that must not land")
+        } finally {
+            userManager.setUserUnlocked(true)
+        }
+        assertTrue("a locked phone keeps its status", SleepStore.status(context) == before)
+    }
+
+    @Test
+    fun theSameSegmentTwiceIsStoredOnce() {
+        SleepStore.setEnabled(context, true)
+        val now = System.currentTimeMillis()
+        SleepStore.segment(context, now - 3_600_000, now - 1_800_000, 0)
+        SleepStore.segment(context, now - 3_600_000, now - 1_800_000, 0)
+        val summary = SleepStore.summary(context)
+        val first = summary.indexOf("Estimated:")
+        assertTrue("the same window has to appear once, got: $summary",
+            first >= 0 && summary.indexOf("Estimated:", first + 1) < 0)
+    }
 }
