@@ -312,4 +312,45 @@ class ScreenHandlersTest {
 
         assertTrue("a share that is not plain text must not open the pairing dialog", !activity.isFinishing)
     }
+
+    @Test
+    fun aRefreshThatArrivesAfterTheScreenIsGoneRendersNothing() {
+        val activity = start()
+        activity.finish()
+
+        for (name in listOf("sleepRefresh", "noiseRefresh")) {
+            val method = MainActivity::class.java.getDeclaredMethod(name)
+            method.isAccessible = true
+            method.invoke(activity)
+        }
+        shadowOf(Looper.getMainLooper()).idle()
+
+        assertTrue("a refresh after the screen is gone must not throw", activity.isFinishing)
+    }
+
+    @Test
+    fun aShareWithNothingInItIsIgnored() {
+        val activity = start()
+        val method = MainActivity::class.java.getDeclaredMethod("handlePairingShare", Intent::class.java)
+        method.isAccessible = true
+        method.invoke(activity, null)
+        shadowOf(Looper.getMainLooper()).idle()
+
+        assertTrue("a share with nothing in it must not open anything", !activity.isFinishing)
+    }
+
+    @Test
+    fun aSyncFromTodayIsClockedNotDated() {
+        // Robolectric starts its system clock earlier than the wall clock, so DateUtils.isToday
+        // reads a sync from a minute ago as yesterday until the clock is moved to now.
+        android.os.SystemClock.setCurrentTimeMillis(System.currentTimeMillis())
+        context.lastSyncAt = System.currentTimeMillis() - 60_000
+        val activity = start()
+        val method = MainActivity::class.java.getDeclaredMethod("lastSyncShort")
+        method.isAccessible = true
+        val shown = method.invoke(activity) as String
+
+        assertTrue("a sync from today is clocked, got: $shown",
+            Regex("^last sync: \\d\\d:\\d\\d$").matches(shown))
+    }
 }
