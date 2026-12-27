@@ -10,6 +10,7 @@ import com.vanipy.kokok.FeedStore.lastSyncStatus
 import com.vanipy.kokok.FeedStore.verifyKeyset
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Before
@@ -154,5 +155,25 @@ class SyncTest {
             shadowOf(context.getSystemService(android.app.AlarmManager::class.java)).scheduledAlarms
                 .any { it.operation != null },
         )
+    }
+
+    @Test
+    fun aReminderTheFeedNoLongerCarriesIsReportedAsRemoved() {
+        // One reminder in the store that this feed does not carry: the sync has to remove it and
+        // say so, rather than leaving it firing for ever.
+        ReminderStore.saveDefs(context, mapOf(
+            "stale" to ReminderModel.Reminder("stale", "old reminder", 9, 0, emptySet(), 5, false),
+        ))
+        with(FeedStore) { context.feedUrl = serve { _, _ ->
+            TestTlsServer.Reply(200, mapOf("ETag" to "\"rev-1\""), TestTlsServer.fixture("envelope.json"))
+        } }
+
+        Sync.fetchAndApply(context)
+
+        assertTrue(
+            "a reminder the feed dropped has to be named in the status, got: " + context.lastSyncStatus,
+            context.lastSyncStatus.contains("removed"),
+        )
+        assertFalse("and it must be gone from the store", ReminderStore.defs(context).containsKey("stale"))
     }
 }
