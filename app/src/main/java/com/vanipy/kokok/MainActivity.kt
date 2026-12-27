@@ -610,7 +610,9 @@ class MainActivity : Activity() {
         val exactOk = if (Build.VERSION.SDK_INT >= 31)
             (getSystemService(Context.ALARM_SERVICE) as AlarmManager).canScheduleExactAlarms() else true
         root.addView(checkRow("exact alarms", exactOk))
-        if (!exactOk && Build.VERSION.SDK_INT >= 31) {
+        if (!exactOk) {
+            // exactOk can only be false from API 31 up: below it the value above is forced true,
+            // so the version test that used to sit here could never decide anything.
             root.addView(button("open exact alarm settings") {
                 startActivity(Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM))
             })
@@ -619,7 +621,8 @@ class MainActivity : Activity() {
         val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         val fsiOk = if (Build.VERSION.SDK_INT >= 34) nm.canUseFullScreenIntent() else true
         root.addView(checkRow("full-screen alarm", fsiOk))
-        if (!fsiOk && Build.VERSION.SDK_INT >= 34) {
+        if (!fsiOk) {
+            // same shape as the exact-alarm row: below API 34 fsiOk is forced true.
             root.addView(button("open full-screen intent settings") {
                 startActivity(Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT,
                     Uri.parse("package:$packageName")))
