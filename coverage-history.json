@@ -624,6 +624,22 @@
       "lines": 100.0,
       "lines_covered": 2006,
       "lines_total": 2006
+    },
+    {
+      "run_id": "52077855483",
+      "run_at": "2026-12-27T08:03:31Z",
+      "statements": 98.4,
+      "statements_covered": 13679,
+      "statements_total": 13901,
+      "branches": 93.1,
+      "branches_covered": 1066,
+      "branches_total": 1145,
+      "functions": 96.76,
+      "functions_covered": 418,
+      "functions_total": 432,
+      "lines": 100.0,
+      "lines_covered": 2006,
+      "lines_total": 2006
     }
   ]
 }
