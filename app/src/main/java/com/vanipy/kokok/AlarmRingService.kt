@@ -70,7 +70,7 @@ class AlarmRingService : Service() {
             .addAction(0, "dismiss", dismissPi)
             .build()
 
-        if (Build.VERSION.SDK_INT >= 29) {
+        if (sdkInt >= 29) {
             startForeground(id.hashCode(), notif, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK)
         } else {
             @Suppress("DEPRECATION")
@@ -91,4 +91,12 @@ class AlarmRingService : Service() {
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
+
+    companion object {
+        /**
+         * The SDK level the foreground call is chosen by. A phone sets nothing; a test sets it to
+         * 28 so the pre-29 overload runs, which no emulator new enough to boot this app would take.
+         */
+        internal var sdkInt: Int = Build.VERSION.SDK_INT
+    }
 }
