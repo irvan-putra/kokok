@@ -63,6 +63,10 @@ class MainActivitySleepDeviceTest {
 
     @Test
     fun enablingSleepEstimatesAsksTheSystemDialogAndThenTurnsItOn() {
+        val reason = SleepMonitoring.unavailable(context)
+        org.junit.Assume.assumeTrue(
+            "Play services sleep provider unavailable here: $reason", reason == null,
+        )
         ActivityScenario.launch(MainActivity::class.java).use {
             assertTrue("the screen has to offer the option", scrollTo("enable sleep estimates"))
             device.findObject(By.textContains("enable sleep estimates"))!!.click()

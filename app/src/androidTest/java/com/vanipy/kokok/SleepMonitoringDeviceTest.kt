@@ -6,6 +6,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.After
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -25,6 +26,17 @@ class SleepMonitoringDeviceTest {
 
     private val instrumentation get() = InstrumentationRegistry.getInstrumentation()
     private val context get() = instrumentation.targetContext
+
+    /**
+     * The Sleep API is Google's, not this app's. When the emulator's provider cannot answer at all,
+     * there is nothing here to drive: the screen itself says so and offers no button. The test then
+     * skips with that reason instead of pretending the path ran, and the lines it would have covered
+     * are reported as out of reach rather than counted.
+     */
+    private fun requireSleepProvider() {
+        val reason = SleepMonitoring.unavailable(context)
+        assumeTrue("Play services sleep provider unavailable here: $reason", reason == null)
+    }
 
     @Before
     fun grantThePermissionAndTurnTheFeatureOn() {
@@ -52,6 +64,7 @@ class SleepMonitoringDeviceTest {
 
     @Test
     fun subscribingEndsInAStatusTheScreenCanShow() {
+        requireSleepProvider()
         val done = CountDownLatch(1)
         SleepMonitoring.register(context) { done.countDown() }
         assertTrue("the subscription has to report back", done.await(30, TimeUnit.SECONDS))
@@ -65,6 +78,7 @@ class SleepMonitoringDeviceTest {
 
     @Test
     fun unsubscribingReportsBackAndLeavesThePhoneOff() {
+        requireSleepProvider()
         SleepStore.setEnabled(context, false)
         val done = CountDownLatch(1)
         SleepMonitoring.unregister(context) { done.countDown() }
@@ -81,6 +95,7 @@ class SleepMonitoringDeviceTest {
 
     @Test
     fun theRestoreReceiverResubscribesAfterAnUpgrade() {
+        requireSleepProvider()
         // MY_PACKAGE_REPLACED is a protected broadcast: only the system or a shell may send it,
         // and instrumentation runs as the app. UiAutomation's shell is the route a phone takes.
         val before = SleepStore.status(context)
