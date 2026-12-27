@@ -104,13 +104,15 @@ class PairingDialogTest {
         }}"""
         val share = Intent(context, MainActivity::class.java)
             .setAction(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, config)
+        // The seam goes in before the activity exists: creating it from a share intent starts the
+        // pairing path, and a seam installed afterwards would leave the real sync running first.
+        val ran = java.util.concurrent.atomic.AtomicBoolean(false)
+        val originalFirstSync = MainActivity.firstSync
+        MainActivity.firstSync = { ran.set(true) }
+        try {
         val activity = Robolectric.buildActivity(MainActivity::class.java, share)
             .create().start().resume().visible().get()
-        // Written by the thread the pairing starts and read here: an atomic, not a plain var, or
-        // the read is a race and this test fails on a machine whose threads are scheduled
-        // differently from the one it was written on.
-        val ran = java.util.concurrent.atomic.AtomicBoolean(false)
-        activity.firstSync = { ran.set(true) }
+        activity.installPairing = { _, _ -> true }
 
         val dialog = org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog()
         assertNotNull("the review has to appear for a shared configuration", dialog)
@@ -124,5 +126,8 @@ class PairingDialogTest {
         assertTrue("the first sync has to be attempted", ran.get())
         assertTrue("a sync that did not throw is not a failure, got: " + context.lastSyncStatus,
             !context.lastSyncStatus.startsWith("paired; first sync failed"))
+        } finally {
+            MainActivity.firstSync = originalFirstSync
+        }
     }
 }

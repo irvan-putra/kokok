@@ -248,12 +248,7 @@ class MainActivity : Activity() {
      * that explains "Pairing could not be saved" is otherwise reachable only by a failing disk.
      */
     internal var installPairing: (Context, PairingConfig) -> Boolean = { c, config -> PairingStore.install(c, config) }
-    /**
-     * The first sync after a pairing, named so a test can answer it: the arm where that sync
-     * succeeds is otherwise reachable only with a working feed server behind it. Defaults to the
-     * real call, and the thread above calls it exactly where it called Sync.fetchAndApply.
-     */
-    internal var firstSync: (Context) -> Unit = { c -> Sync.fetchAndApply(c) }
+
 
     private fun reviewPairing(raw: String) {
         val config = try { PairingConfig.parse(raw) } catch (e: Exception) {
@@ -836,5 +831,16 @@ class MainActivity : Activity() {
             root.addView(row)
             if (index < rows.size - 1) root.addView(divider())
         }
+    }
+
+    companion object {
+        /**
+         * The first sync after a pairing. It lives here rather than on the instance because the
+         * pairing path starts when the activity is created from a share intent: a test that wants
+         * to answer it has to be able to do so before that, or the real sync runs first and the
+         * test measures a race instead of the arm it names. Defaults to the real call.
+         */
+        @Volatile
+        internal var firstSync: (Context) -> Unit = { c -> Sync.fetchAndApply(c) }
     }
 }
