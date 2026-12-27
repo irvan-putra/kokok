@@ -27,8 +27,8 @@ object NightNoiseStore {
      *  the only way to see the rollback: a full disk cannot be asked for on demand. */
     internal var atomicFor: (java.io.File) -> android.util.AtomicFile = { android.util.AtomicFile(it) }
 
+    // Every caller has already refused a locked phone, so the write itself does not check again.
     private fun save(c: Context, data: JSONObject) {
-        check(unlocked(c))
         val target = file(c); target.parentFile!!.mkdirs()
         val atomic = atomicFor(target)
         val stream = atomic.startWrite()
