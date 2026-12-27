@@ -147,6 +147,53 @@ class MainActivityWorkTest {
     }
 
     @Test
+    fun aPreviewPlayerWhoseStopThrowsIsStillReleased() {
+        AlarmSound.useDefault(context)
+        val activity = start()
+        var released = false
+        (activity as MainActivity).newPreviewPlayer = {
+            object : android.media.MediaPlayer() {
+                override fun stop() { throw IllegalStateException("not started") }
+                override fun release() { released = true }
+            }
+        }
+        activity.showSection("sound")
+        click(activity, "preview alarm sound (up to 10 s)")
+        click(activity, "stop sound preview")
+        assertTrue("the player is released even when stop() throws", released)
+    }
+
+    @Test
+    fun theUpdateCheckTheAppUsesAsksTheUrlItIsPointedAt() {
+        // The default seam, not a stub: it is handed a loopback server, so the real check runs and
+        // no run of ours reaches the shipped releases address.
+        val started = TestTlsServer { _, _ ->
+            TestTlsServer.Reply(200, emptyMap(),
+                """{"tag_name":"v9.9.9","assets":[{"name":"kokok-v9.9.9.apk","browser_download_url":"https://127.0.0.1:1/kokok-v9.9.9.apk"}]}""")
+        }
+        server = started
+        val activity = start()
+        val found = (activity as MainActivity).checkForUpdate("1.0", started.url())
+        assertEquals("the real check asked the url it was given", "9.9.9", found!!.version)
+    }
+
+    @Test
+    fun theFirstSyncTheAppUsesAppliesThePairedFeed() {
+        // The companion default, called directly: the real Sync.fetchAndApply, against a feed on
+        // the loopback address rather than the publisher.
+        val started = TestTlsServer { _, _ ->
+            TestTlsServer.Reply(200, emptyMap(), TestTlsServer.fixture("envelope.json"))
+        }
+        server = started
+        context.appKeyset = TestTlsServer.fixture("app-priv.json")
+        context.verifyKeyset = TestTlsServer.fixture("sign-pub.json")
+        context.lastAppliedRev = 0
+        context.feedUrl = started.url()
+        MainActivity.firstSync(context)
+        assertEquals("the default first sync is the real one", 1L, context.lastAppliedRev)
+    }
+
+    @Test
     fun enablingSleepWithThePermissionAlreadyGrantedTurnsItOn() {
         shadowOf(context).grantPermissions(Manifest.permission.ACTIVITY_RECOGNITION)
         val activity = start()

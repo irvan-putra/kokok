@@ -58,7 +58,7 @@ class UpdateCheckScreenTest {
     fun noNewerReleaseSaysSo() {
         val activity = Robolectric.buildActivity(MainActivity::class.java).create().start().resume().visible().get()
         (activity as MainActivity).showSection("about")
-        activity.checkForUpdate = { null }
+        activity.checkForUpdate = { _, _ -> null }
         clickCheck(activity)
         assertEquals("no newer release found", org.robolectric.shadows.ShadowToast.getTextOfLatestToast())
     }
@@ -67,7 +67,7 @@ class UpdateCheckScreenTest {
     fun aNewerReleaseIsHandedToTheSystemDownloadManager() {
         val activity = Robolectric.buildActivity(MainActivity::class.java).create().start().resume().visible().get()
         (activity as MainActivity).showSection("about")
-        activity.checkForUpdate = { UpdateChecker.Update("9.9.9", "https://example.invalid/kokok-v9.9.9.apk") }
+        activity.checkForUpdate = { _, _ -> UpdateChecker.Update("9.9.9", "https://example.invalid/kokok-v9.9.9.apk") }
         clickCheck(activity)
         assertEquals("downloading kokok 9.9.9", org.robolectric.shadows.ShadowToast.getTextOfLatestToast())
         val downloads = shadowOf(context.getSystemService(DownloadManager::class.java)).requestCount

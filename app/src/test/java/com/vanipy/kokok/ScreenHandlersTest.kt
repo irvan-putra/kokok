@@ -105,7 +105,7 @@ class ScreenHandlersTest {
     fun checkingForUpdateGoesThroughTheSeamAndSaysWhatItFound() {
         val activity = start()
         var asked = ""
-        activity.checkForUpdate = { url -> asked = url; null }
+        activity.checkForUpdate = { version, _ -> asked = version; null }
         activity.showSection("about")
 
         click(activity, "check for update")
@@ -223,7 +223,7 @@ class ScreenHandlersTest {
     @Test
     fun aNewerReleaseIsOfferedRatherThanOnlyReportedMissing() {
         val activity = start()
-        activity.checkForUpdate = { UpdateChecker.Update("9.9.9", "https://example.test/kokok.apk") }
+        activity.checkForUpdate = { _, _ -> UpdateChecker.Update("9.9.9", "https://example.test/kokok.apk") }
         activity.showSection("about")
 
         click(activity, "check for update")
@@ -289,7 +289,7 @@ class ScreenHandlersTest {
     @Test
     fun anUpdateCheckThatFailsIsReportedAsNoNewerRelease() {
         val activity = start()
-        activity.checkForUpdate = { throw java.io.IOException("the network is down") }
+        activity.checkForUpdate = { _, _ -> throw java.io.IOException("the network is down") }
         activity.showSection("about")
 
         click(activity, "check for update")
@@ -377,7 +377,7 @@ class ScreenHandlersTest {
         // The body the button starts on its thread, called directly: no thread, no sleep, and the
         // answer comes from the seam rather than from github.com.
         val activity = start()
-        activity.checkForUpdate = { null }
+        activity.checkForUpdate = { _, _ -> null }
 
         activity.checkForUpdateThenTell("1.0")
         shadowOf(Looper.getMainLooper()).idle()
@@ -389,7 +389,7 @@ class ScreenHandlersTest {
     @Test
     fun anUpdateFoundIsNamedAndHandedToTheDownloader() {
         val activity = start()
-        activity.checkForUpdate = { UpdateChecker.Update("9.9.9", "https://example.test/kokok.apk") }
+        activity.checkForUpdate = { _, _ -> UpdateChecker.Update("9.9.9", "https://example.test/kokok.apk") }
         val downloads = context.getSystemService(android.app.DownloadManager::class.java)
 
         activity.checkForUpdateThenTell("1.0")
@@ -404,7 +404,7 @@ class ScreenHandlersTest {
     @Test
     fun anUpdateCheckThatThrowsIsTreatedAsNothingFound() {
         val activity = start()
-        activity.checkForUpdate = { throw java.io.IOException("the network is down") }
+        activity.checkForUpdate = { _, _ -> throw java.io.IOException("the network is down") }
 
         activity.checkForUpdateThenTell("1.0")
         shadowOf(Looper.getMainLooper()).idle()

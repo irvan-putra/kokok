@@ -668,14 +668,15 @@ class MainActivity : Activity() {
      * The release check, named so a test can answer it without this app calling github.com: no run
      * of this repository's checks may reach an external site.
      */
-    internal var checkForUpdate: (String) -> UpdateChecker.Update? = { UpdateChecker.check(it, UpdateChecker.RELEASES_API) }
+    internal var checkForUpdate: (String, String) -> UpdateChecker.Update? =
+        { version, url -> UpdateChecker.check(version, url) }
     /**
      * The update check, off the main thread: named and given its version so a test can call it
      * directly with its own answer instead of starting a thread and waiting for it. What it does
      * is unchanged; the button above starts it on a thread exactly as before.
      */
     internal fun checkForUpdateThenTell(version: String) {
-        val u = try { checkForUpdate(version) } catch (e: Exception) { null }
+        val u = try { checkForUpdate(version, UpdateChecker.RELEASES_API) } catch (e: Exception) { null }
         runOnUiThread {
             if (u == null) Toast.makeText(this, "no newer release found", Toast.LENGTH_SHORT).show()
             else {
