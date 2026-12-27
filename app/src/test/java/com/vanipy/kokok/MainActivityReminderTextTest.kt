@@ -167,4 +167,21 @@ class MainActivityReminderTextTest {
         assertTrue("a reminder with no next occurrence says so, got: $shown",
             shown.any { it.contains("no upcoming occurrence") })
     }
+
+    @Test
+    fun aQuotaRowCountsWhatIsDoneAndSaysWhenItCloses() {
+        val start = today()
+        val end = today()
+        val quota = ReminderModel.Reminder("q", "water", 9, 0, emptySet(), 5, false,
+            ReminderModel.KIND_QUOTA, 8, end, start, 1, 0, emptyList())
+        ReminderStore.saveDefs(context, mapOf("q" to quota))
+        ReminderStore.saveState(context, "q", ReminderModel.State().also { it.doneDates.add(today()) })
+
+        val activity = start()
+        (activity as MainActivity).showSection("reminders")
+        val shown = texts(activity)
+
+        assertTrue("a quota counts what is done and says when it closes, got: $shown",
+            shown.any { it.contains("1 of 8") && it.contains("closes") })
+    }
 }

@@ -188,4 +188,16 @@ class AlarmToneEdgesTest {
             AlarmSound.ringtoneTitle = originalTitle
         }
     }
+
+    @Test
+    fun aChosenSoundWithNoTitleFallsBackToItsOwnWords() {
+        // The title lookup is a seam so the tests above can answer it; this leaves it at the real
+        // implementation, which is the only way that line runs at all.
+        soundPrefs().edit().putString("uri", "content://media/internal/audio/media/9999").commit()
+
+        val label = AlarmSound.label(context)
+
+        assertTrue("a chosen sound with no readable title says so, got: $label",
+            label == "chosen device alarm sound")
+    }
 }

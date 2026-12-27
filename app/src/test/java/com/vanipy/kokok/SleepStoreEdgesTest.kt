@@ -106,4 +106,19 @@ class SleepStoreEdgesTest {
         assertTrue("the same window has to appear once, got: $summary",
             first >= 0 && summary.indexOf("Estimated:", first + 1) < 0)
     }
+
+    @Test
+    fun aWriteWhileThePhoneIsLockedIsRefused() {
+        // The record is credential-protected, so the editor checks the lock rather than writing
+        // into a file the app could not read back.
+        userManager.setUserUnlocked(false)
+        try {
+            SleepStore.setEnabled(context, true)
+            fail("a write while locked has to be refused")
+        } catch (expected: IllegalStateException) {
+            assertTrue("and the switch is left alone", !SleepStore.enabled(context))
+        } finally {
+            userManager.setUserUnlocked(true)
+        }
+    }
 }
