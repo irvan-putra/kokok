@@ -11,6 +11,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.Button
 import android.widget.TextView
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -126,5 +127,26 @@ class MainActivityStatesTest {
         val activity = start()
         assertTrue(buttons(activity).any { it.text.toString() == "review pairing" })
         assertTrue(texts(activity).any { it.contains("not paired") })
+    }
+
+    @Test
+    fun aNightNoiseStartThatFailsIsExplainedRatherThanSwallowed() {
+        val activity = start()
+        activity.startListening = { throw IllegalStateException("no foreground service here") }
+        activity.startListeningForNightNoise()
+        assertTrue(
+            "the screen has to say the start failed, got: " + NightNoiseStore.status(context),
+            NightNoiseStore.status(context).startsWith("Could not start listening."),
+        )
+    }
+
+    @Test
+    fun aNightNoiseStartHandsTheServiceTheSnoreChoice() {
+        val activity = start()
+        var asked: Intent? = null
+        activity.startListening = { asked = it }
+        activity.startListeningForNightNoise()
+        assertNotNull("the start has to reach the service", asked)
+        assertEquals(NightNoiseService::class.java.name, asked!!.component!!.className)
     }
 }

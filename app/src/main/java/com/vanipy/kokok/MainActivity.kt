@@ -158,9 +158,17 @@ class MainActivity : Activity() {
     private val noisePermissionRequest = 43
     private fun noiseRefresh() { runOnUiThread { if (!isFinishing && !isDestroyed) render() } }
     private var wantSnore = false
-    private fun startNightNoise() {
+
+    /**
+     * The service start, and the explanation when it does not happen, in one place: the dialog
+     * calls it, and a test calls it with the start replaced, which is the only way the failure
+     * this screen has to explain can be reached without a phone that refuses a foreground service.
+     */
+    internal var startListening: (Intent) -> Unit = { startForegroundService(it) }
+
+    internal fun startListeningForNightNoise() {
         try {
-            startForegroundService(Intent(this, NightNoiseService::class.java).putExtra(NightNoiseService.EXTRA_SNORE, wantSnore))
+            startListening(Intent(this, NightNoiseService::class.java).putExtra(NightNoiseService.EXTRA_SNORE, wantSnore))
         } catch (e: Exception) {
             NightNoiseStore.setStatus(this, "Could not start listening. Open kokok and try again. Nothing was recorded.")
         }
@@ -193,7 +201,7 @@ class MainActivity : Activity() {
                     .setNegativeButton("Cancel", null).setPositiveButton("Start") { _, _ ->
                         wantSnore = snoreBox.isChecked
                         if (!NightNoiseService.permission(this)) requestPermissions(arrayOf(android.Manifest.permission.RECORD_AUDIO), noisePermissionRequest)
-                        else startNightNoise()
+                        else startListeningForNightNoise()
                     }.show()
             })
         }
