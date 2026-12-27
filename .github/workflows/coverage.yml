@@ -52,7 +52,7 @@ jobs:
           mkdir -p unit-coverage
           cp app/build/reports/jacoco/jacocoTestReport/jacocoTestReport.xml unit-coverage/report.xml || true
           i=0
-          for f in $(find app/build -name '*.exec'); do
+          for f in $(find app/build -name '*.exec' 2>/dev/null || true); do
             i=$((i+1)); cp "$f" "unit-coverage/unit-$i.exec"
           done
           echo "exec files: $i"
@@ -107,7 +107,7 @@ jobs:
         run: |
           mkdir -p device-coverage
           i=0
-          for f in $(find app/build/outputs/code_coverage -name '*.ec'); do
+          for f in $(find app/build/outputs/code_coverage -name '*.ec' 2>/dev/null || true); do
             i=$((i+1)); cp "$f" "device-coverage/device-$i.exec"
           done
           echo "device exec files: $i"
@@ -132,6 +132,11 @@ jobs:
           retention-days: 7
 
   gate:
+    # Even when the device run failed: a failed instrumented run still leaves the execution data
+    # the tests that did run produced, and the per-file list is what says what to fix. The job below
+    # refuses to gate when either half's data is missing, so this cannot turn into a green gate
+    # over half the evidence.
+    if: always()
     needs: [unit, device]
     runs-on: ubuntu-latest
     timeout-minutes: 45
