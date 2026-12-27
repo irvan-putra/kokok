@@ -112,7 +112,14 @@ class SleepMonitoringTest {
         val a = controller.get()
         // The sleep section is its own screen now, so the whole column is the section.
         a.showSection("sleep")
-        val scroll = (a.findViewById<ViewGroup>(android.R.id.content)).getChildAt(0) as android.widget.ScrollView
+        // The app bar sits above the scrolling content now, so the scroll view is found rather
+        // than assumed to be the first child.
+        fun findScroll(v: View): android.widget.ScrollView? {
+            if (v is android.widget.ScrollView) return v
+            if (v is ViewGroup) for (i in 0 until v.childCount) findScroll(v.getChildAt(i))?.let { return it }
+            return null
+        }
+        val scroll = findScroll(a.findViewById(android.R.id.content))!!
         val root = scroll.getChildAt(0) as ViewGroup
         val sleep = (0 until root.childCount).map { root.getChildAt(it) }
             .filterIsInstance<android.widget.TextView>().first { it.tag == "sleep-summary" }
