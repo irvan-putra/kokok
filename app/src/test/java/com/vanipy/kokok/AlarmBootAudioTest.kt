@@ -203,6 +203,9 @@ class AlarmBootAudioTest {
     }
    }
   }
+  // A second, unread stream for the same uri: the first pass above consumed the registered one,
+  // and a refresh that cannot even open the tone never reaches the write this test is about.
+  shadowOf(c.contentResolver).registerInputStream(uri,java.io.ByteArrayInputStream(byteArrayOf(1,2,3,4)))
   try {
    AlarmBootAudio.refresh(c)
   } finally {
