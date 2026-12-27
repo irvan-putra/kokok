@@ -295,4 +295,23 @@ class MainActivityFlowTest {
         click(activity, "share phone public pairing key")
         assertNotNull(shadowOf(activity).nextStartedActivity)
     }
+
+    @Test
+    fun everyRowOpensItsOwnSection() {
+        val activity = start()
+        val rows = listOf(
+            "row-alarms" to MainActivity.Section.ALARMS,
+            "row-reminders" to MainActivity.Section.REMINDERS,
+            "row-sound" to MainActivity.Section.SOUND,
+            "row-sleep" to MainActivity.Section.SLEEP,
+            "row-noise" to MainActivity.Section.NOISE,
+            "row-pairing" to MainActivity.Section.PAIRING,
+            "row-about" to MainActivity.Section.ABOUT,
+        )
+        for ((tag, expected) in rows) {
+            (activity as MainActivity).showSection("home")
+            clickRow(activity, tag)
+            org.junit.Assert.assertEquals("tapping $tag opens $expected", expected, (activity as MainActivity).section)
+        }
+    }
 }
