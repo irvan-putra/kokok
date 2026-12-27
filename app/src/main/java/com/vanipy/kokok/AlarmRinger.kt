@@ -18,12 +18,8 @@ object AlarmRinger {
     @Volatile
     internal var buzz: (Context) -> android.os.Vibrator? = { ctx ->
         val vib = ctx.getSystemService(Context.VIBRATOR_SERVICE) as android.os.Vibrator
-        if (android.os.Build.VERSION.SDK_INT >= 26) {
-            vib.vibrate(android.os.VibrationEffect.createWaveform(longArrayOf(0, 800, 400), 0))
-        } else {
-            @Suppress("DEPRECATION")
-            vib.vibrate(longArrayOf(0, 800, 400), 0)
-        }
+        // minSdk is 26, so the waveform API is the only one any install of this app can reach.
+        vib.vibrate(android.os.VibrationEffect.createWaveform(longArrayOf(0, 800, 400), 0))
         vib
     }
 
