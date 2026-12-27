@@ -137,8 +137,9 @@ class SyncTest {
     @Test
     fun aFutureAlarmIsParkedWithTheSystemScheduler() {
         // The shipped fixture's only alarm is a year old, so it rings immediately and never reaches
-        // the scheduled branch. This envelope carries one an hour out: the branch that stores it and
-        // hands it to the AlarmManager is what a normal feed does every time.
+        // the scheduled branch. This envelope carries one at a fixed far-future instant, so the
+        // committed fixture cannot quietly turn into a past-due alarm as the years pass: the branch
+        // that stores it and hands it to the AlarmManager is what a normal feed does every time.
         with(FeedStore) {
             context.appKeyset = TestTlsServer.fixture("app-priv-scheduled.json")
             context.verifyKeyset = TestTlsServer.fixture("sign-pub-scheduled.json")
