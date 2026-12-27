@@ -1,0 +1,15 @@
+{
+  "primaryKeyId": 471637993,
+  "key": [
+    {
+      "keyData": {
+        "typeUrl": "type.googleapis.com/google.crypto.tink.EcdsaPublicKey",
+        "value": "EgYIAxACGAIaINN7FB7QfV80irIAZvoied3BLf3jLdWOxH/px96b3ha8IiCqlBOeP4/KREb8fuaFrUS1X3nZgUoypE1IjzZWKSmcfA==",
+        "keyMaterialType": "ASYMMETRIC_PUBLIC"
+      },
+      "status": "ENABLED",
+      "keyId": 471637993,
+      "outputPrefixType": "TINK"
+    }
+  ]
+}

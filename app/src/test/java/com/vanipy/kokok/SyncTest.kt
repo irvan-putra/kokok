@@ -17,6 +17,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.io.IOException
 
@@ -131,5 +132,26 @@ class SyncTest {
         context.feedEtag = "\"rev-1\""
         Sync.fetchAndApply(context)
         assertEquals("\"rev-1\"", seen)
+    }
+
+    @Test
+    fun aFutureAlarmIsParkedWithTheSystemScheduler() {
+        // The shipped fixture's only alarm is a year old, so it rings immediately and never reaches
+        // the scheduled branch. This envelope carries one an hour out: the branch that stores it and
+        // hands it to the AlarmManager is what a normal feed does every time.
+        with(FeedStore) {
+            context.appKeyset = TestTlsServer.fixture("app-priv-scheduled.json")
+            context.verifyKeyset = TestTlsServer.fixture("sign-pub-scheduled.json")
+            context.feedUrl = serve { _, _ -> TestTlsServer.Reply(200, body = TestTlsServer.fixture("envelope-scheduled.json")) }
+        }
+        val outcome = Sync.fetchAndApply(context)
+        assertEquals(1, outcome.scheduled)
+        assertEquals(0, outcome.rangNow)
+        assertTrue("the scheduled alarm is stored", FeedStore.alarms(context).containsKey("s-0001"))
+        assertTrue(
+            "and handed to the system scheduler",
+            shadowOf(context.getSystemService(android.app.AlarmManager::class.java)).scheduledAlarms
+                .any { it.operation != null },
+        )
     }
 }

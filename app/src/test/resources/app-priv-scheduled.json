@@ -1,0 +1,15 @@
+{
+  "primaryKeyId": 1336254379,
+  "key": [
+    {
+      "keyData": {
+        "typeUrl": "type.googleapis.com/google.crypto.tink.EciesAeadHkdfPrivateKey",
+        "value": "EooBEkQKBAgCEAMSOhI4CjB0eXBlLmdvb2dsZWFwaXMuY29tL2dvb2dsZS5jcnlwdG8udGluay5BZXNHY21LZXkSAhAQGAEYAhog++luOAJDHR2X0IPrYo4TyfAETmxuAxLPo4Z9zTll1aciIMjxlBDponmEthdQ60fDLZlJHVfCNesbUu9n/YBZjDiYGiB32DxlQaHaP/rW/RWBHrNzyTQfIJjg9bJn+LoPVq025Q==",
+        "keyMaterialType": "ASYMMETRIC_PRIVATE"
+      },
+      "status": "ENABLED",
+      "keyId": 1336254379,
+      "outputPrefixType": "TINK"
+    }
+  ]
+}
