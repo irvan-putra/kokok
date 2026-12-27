@@ -51,13 +51,29 @@ class ScreenShotDeviceTest {
                     ?: throw AssertionError("the screen has no scroll view to capture")
                 val column = scroll.getChildAt(0)
                 // The whole column, not just the part that fits: that length is the thing being
-                // looked at, so it is measured at its natural height and drawn in full.
+                // looked at. It is drawn in page-sized slices, because one bitmap that tall is
+                // tens of megabytes and the app gets killed drawing it.
                 column.measure(
                     View.MeasureSpec.makeMeasureSpec(scroll.width, View.MeasureSpec.EXACTLY),
                     View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED),
                 )
                 column.layout(0, 0, column.measuredWidth, column.measuredHeight)
-                save(column, "home-full.png")
+                val pageHeight = 1600
+                var y = 0
+                var page = 0
+                while (y < column.measuredHeight) {
+                    val h = minOf(pageHeight, column.measuredHeight - y)
+                    val slice = Bitmap.createBitmap(column.measuredWidth, h, Bitmap.Config.ARGB_8888)
+                    val canvas = Canvas(slice)
+                    canvas.translate(0f, -y.toFloat())
+                    column.draw(canvas)
+                    FileOutputStream(File(dir(), "home-full-$page.png")).use {
+                        slice.compress(Bitmap.CompressFormat.PNG, 100, it)
+                    }
+                    slice.recycle()
+                    y += h
+                    page++
+                }
             }
         }
     }
