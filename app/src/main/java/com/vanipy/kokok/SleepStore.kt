@@ -16,7 +16,7 @@ object SleepStore {
         check(!c.isDeviceProtectedStorage) { "Sleep records require credential-protected context" }
         return java.io.File(c.filesDir, "sleep-private.json")
     }
-    private class PrivatePrefs(val c: Context) {
+    private class PrivatePrefs(private val c: Context) {
         private fun load(): JSONObject = try { JSONObject(android.util.AtomicFile(file(c)).readFully().toString(Charsets.UTF_8)) }
             catch (e: java.io.FileNotFoundException) { JSONObject() }
             catch (e: Exception) { JSONObject().put("status", "Stored sleep data could not be read. Monitoring is off; no estimate invented.") }
@@ -26,7 +26,7 @@ object SleepStore {
         fun getInt(k: String, d: Int) = load().optInt(k, d)
         fun edit() = Editor(c, load())
     }
-    private class Editor(val c: Context, val data: JSONObject) {
+    private class Editor(private val c: Context, private val data: JSONObject) {
         fun putString(k: String,v: String) = apply { data.put(k,v) }
         fun putBoolean(k: String,v: Boolean) = apply { data.put(k,v) }
         fun putLong(k: String,v: Long) = apply { data.put(k,v) }
