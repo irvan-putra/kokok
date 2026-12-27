@@ -166,6 +166,7 @@ class ReceiverDriveTest {
         BootReceiver().onReceive(context, Intent(Intent.ACTION_TIME_CHANGED))
         BootReceiver().onReceive(context, Intent(Intent.ACTION_TIMEZONE_CHANGED))
         BootReceiver().onReceive(context, Intent("unrelated.action"))
+        BootReceiver().onReceive(context, Intent()) // an intent with no action at all
         assertTrue(shadowOf(alarms).scheduledAlarms.size >= before)
     }
 
