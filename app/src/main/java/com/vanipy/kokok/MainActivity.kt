@@ -507,7 +507,7 @@ class MainActivity : Activity() {
      * The release check, named so a test can answer it without this app calling github.com: no run
      * of this repository's checks may reach an external site.
      */
-    internal var checkForUpdate: (String) -> UpdateChecker.Update? = { UpdateChecker.check(it) }
+    internal var checkForUpdate: (String) -> UpdateChecker.Update? = { UpdateChecker.check(it, UpdateChecker.RELEASES_API) }
 
     private fun renderReminders() {
         root.addView(text("reminders", 20f, Color.BLACK, bold = true, topPad = 32))

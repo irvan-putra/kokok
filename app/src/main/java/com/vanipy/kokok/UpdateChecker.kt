@@ -14,15 +14,16 @@ import java.net.URL
  * the confirmation. Nothing installs silently.
  */
 object UpdateChecker {
-    private const val RELEASES_API = "https://api.github.com/repos/irvan-putra/kokok/releases/latest"
+    internal const val RELEASES_API = "https://api.github.com/repos/irvan-putra/kokok/releases/latest"
 
     data class Update(val version: String, val apkUrl: String)
 
     /**
-     * [releasesUrl] exists so a test can point this at a local server. Its default is the address
-     * the app actually uses, so a shipped build behaves exactly as before.
+     * [releasesUrl] is the address to ask. The app passes [RELEASES_API] at its one call site, and a
+     * test passes its own, so no default has to be evaluated to run this and no check of ours ever
+     * reaches the shipped address.
      */
-    fun check(currentVersion: String, releasesUrl: String = RELEASES_API): Update? {
+    fun check(currentVersion: String, releasesUrl: String): Update? {
         val conn = URL(releasesUrl).openConnection() as HttpURLConnection
         conn.instanceFollowRedirects = false
         conn.connectTimeout = 10_000
