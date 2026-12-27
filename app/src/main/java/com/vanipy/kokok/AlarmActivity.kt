@@ -21,6 +21,9 @@ class AlarmActivity : Activity() {
     private var alarmId: String = ""
     private var snooze: Int = 9
 
+    /** dp to pixels, the same conversion MainActivity uses for its own spacing. */
+    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         alarmId = intent.getStringExtra("id") ?: ""
@@ -40,7 +43,7 @@ class AlarmActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
             setBackgroundColor(Color.rgb(16, 16, 24))
-            setPadding(48, 48, 48, 48)
+            setPadding(dp(48), dp(48), dp(48), dp(48))
         }
         val time = TextView(this).apply {
             text = SimpleDateFormat("HH:mm", Locale.US).format(Date())
@@ -54,7 +57,7 @@ class AlarmActivity : Activity() {
             textSize = 22f
             setTextColor(Color.rgb(255, 160, 60))
             gravity = Gravity.CENTER
-            setPadding(0, 24, 0, 64)
+            setPadding(0, dp(24), 0, dp(64))
         }
         val buttons = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         val snoozeBtn = Button(this).apply {

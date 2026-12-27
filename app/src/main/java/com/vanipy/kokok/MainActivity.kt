@@ -211,7 +211,7 @@ class MainActivity : Activity() {
             root.addView(button("start night listening") {
                 val snoreBox = android.widget.CheckBox(this).apply {
                     text = "Also estimate snoring (experimental)"
-                    setPadding(48, 24, 48, 0)
+                    setPadding(dp(48), dp(24), dp(48), 0)
                 }
                 AlertDialog.Builder(this).setTitle("Start night listening?")
                     .setMessage("Android asks for Microphone permission. Kokok then reads the microphone only to compute loudness levels on this phone, one average and one peak per minute. No audio is recorded or saved and nothing is uploaded. A notification stays visible while it runs, and Android shows its microphone indicator. It stops when you stop it, when any alarm rings, or after 10 hours. Backup alarms and alarm times are not affected. Stored levels stay private on this phone until you clear them.\n\nThe box below is off unless you tick it. If ticked, a small sound model bundled in the app (YAMNet) also scores each second of sound on this phone for snoring and keeps one likelihood number per minute. Still no audio saved or sent. It was never trained on your voice and can be wrong both ways: it can miss your snoring and it can call other sounds snoring.")
@@ -359,9 +359,15 @@ class MainActivity : Activity() {
         appBar.addView(button("sync now") { syncNow() })
     }
 
-    // A section header: titleSmall 14sp, on-surface-variant, 24dp above and 8dp below.
+    /**
+     * A section heading carries its own space above it, the same on every screen. It used to take
+     * 24 on the front screen and 8 elsewhere, and those numbers reached setPadding as pixels, so on
+     * a 411dp phone they were about 9dp and 3dp: the heading's gap then depended on what happened to
+     * sit above it, because a row with a divider supplied some space and a paragraph or a back
+     * button did not. The space belongs to the heading, so no future content can re-break it.
+     */
     private fun heading(name: String) =
-        text(name, 14f, Color.rgb(73, 69, 79), bold = true, topPad = if (section == Section.HOME) 24 else 8)
+        text(name, 14f, Color.rgb(73, 69, 79), bold = true, topPad = 32)
 
     /**
      * The app bar's line: the full status is a paragraph and would crowd the title at 411dp, so the
@@ -772,7 +778,9 @@ class MainActivity : Activity() {
             textSize = size
             setTextColor(color)
             if (bold) setTypeface(typeface, Typeface.BOLD)
-            setPadding(0, topPad, 0, 8)
+            // topPad and the 8 below arrive as dp numbers and are converted here, once, so every
+            // caller can keep saying "16" and mean 16dp rather than 16 pixels.
+            setPadding(0, dp(topPad), 0, dp(8))
         }
 
     /**
@@ -797,7 +805,7 @@ class MainActivity : Activity() {
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT,
                 dp(40),
-            ).apply { topMargin = topPad }
+            ).apply { topMargin = dp(topPad) }
         }
 
     /** A divider inside a group: 1dp, inset to the row content on both sides. */
