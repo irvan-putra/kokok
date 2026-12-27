@@ -408,4 +408,70 @@ class NightNoiseServiceTest {
         val controller = Robolectric.buildService(NightNoiseService::class.java)
         controller.destroy()
     }
+
+    @Test
+    fun aSnoringEstimateIsStoredWhenTheModelScoresAMinute() {
+        // The loop stores a snore minute only when the aggregator hands one over, which takes a
+        // full window of audio and a minute boundary. The recorder and the clock are both fakes,
+        // so a minute passes here without the test waiting for one.
+        shadowOf(context).grantPermissions(Manifest.permission.RECORD_AUDIO)
+        var minute = 0L
+        NightNoiseService.clock = { minute }
+        NightNoiseService.classifierFactory = {
+            object : SnoreClassifier {
+                override fun score(window: FloatArray): Float = 0.9f
+                override fun close() {}
+            }
+        }
+        NightNoiseService.recorderFactory = {
+            object : NightNoiseService.NightRecorder {
+                private var reads = 0
+                override fun read(buffer: ShortArray): Int {
+                    reads++
+                    // a minute of audio per read, so the aggregator rolls over and scores
+                    minute += 1_000L
+                    java.util.Arrays.fill(buffer, (reads % 2 == 0).let { if (it) 12000.toShort() else (-12000).toShort() })
+                    return buffer.size
+                }
+                override fun stop() {}
+                override fun release() {}
+            }
+        }
+
+        val controller = start(Intent(context, NightNoiseService::class.java)
+            .putExtra(NightNoiseService.EXTRA_SNORE, true))
+        Thread.sleep(400)
+        controller.destroy()
+        Thread.sleep(200)
+
+        val summary = NightNoiseStore.summary(context)
+        assertTrue("a scored minute has to reach the store, got: " + summary,
+            summary.contains("snor", ignoreCase = true))
+    }
+
+    @Test
+    fun destroyingWhileTheLoopIsStillRunningInterruptsTheJoin() {
+        // onDestroy waits up to three seconds for the loop thread; if the thread doing the
+        // destroying is already interrupted, the wait has to give up rather than hang or throw.
+        shadowOf(context).grantPermissions(Manifest.permission.RECORD_AUDIO)
+        NightNoiseService.classifierFactory = { null }
+        NightNoiseService.recorderFactory = {
+            object : NightNoiseService.NightRecorder {
+                override fun read(buffer: ShortArray): Int { Thread.sleep(20); return 0 }
+                override fun stop() {}
+                override fun release() {}
+            }
+        }
+        val controller = start(null)
+        Thread.sleep(60)
+
+        Thread.currentThread().interrupt()
+        try {
+            controller.destroy()
+        } finally {
+            Thread.interrupted()
+        }
+
+        assertFalse("the service is down either way", NightNoiseService.active)
+    }
 }
