@@ -12,13 +12,44 @@ concurrency:
   group: kokok-alarm-feed-writer
   cancel-in-progress: false
 jobs:
+  tests:
+    # Irvan, 28 December 2026: a publish waits on the repository's own tests for the same commit,
+    # and if the tests are red the publish waits. The suite is build.yml's test job; this reads its
+    # result for this commit and says so when there is nothing green to publish from.
+    name: build on this commit
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - name: build must be green on this commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          url="https://api.github.com/repos/${GITHUB_REPOSITORY}/actions/workflows/build.yml/runs?head_sha=${GITHUB_SHA}&per_page=20"
+          curl -sS -H "Authorization: Bearer ${GH_TOKEN}" -H "Accept: application/vnd.github+json" "$url" -o runs.json
+          green=$(jq -r '[.workflow_runs[] | select(.status == "completed" and .conclusion == "success")] | length' runs.json)
+          if [ "${green:-0}" -gt 0 ]; then
+            echo "build is green on ${GITHUB_SHA}"
+            exit 0
+          fi
+          newest=$(jq -r '[.workflow_runs[] | select(.status == "completed")] | sort_by(.created_at) | last | if . == null then "none" else "\(.conclusion) \(.html_url)" end' runs.json)
+          if [ "$newest" = "none" ]; then
+            echo "::error::build has no completed run on ${GITHUB_SHA}, so this commit has not been tested and nothing publishes"
+          else
+            echo "::error::build on ${GITHUB_SHA} is ${newest}; nothing publishes until it is green"
+          fi
+          exit 1
+
   identity:
     uses: irvan-putra/cetakan/.github/workflows/identity-guard.yml@0e3a3ed3e960cd3cdcef6fb26147d75d850848fb
     with:
       before: ${{ github.event.before }}
 
   sign-and-publish:
-    needs: identity
+    needs: [identity, tests]
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 5
