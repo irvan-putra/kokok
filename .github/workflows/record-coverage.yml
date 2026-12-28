@@ -8,7 +8,7 @@
 name: record-coverage
 on:
   workflow_run:
-    workflows: ["coverage"]
+    workflows: ["coverage gate"]
     types: [completed]
 permissions:
   contents: write

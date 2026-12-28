@@ -1,0 +1,127 @@
+name: coverage gate
+
+# The gate used to live beside the two runs that measure, in coverage.yml, and the site deploy
+# waits on that workflow - so a figure below 100 kept the site on its last published build.
+# Irvan's decision, 28 December 2026: the deploy waits on the repository's behaviour checks, and
+# coverage stays a check that is red until its figures close ("okay 1 and make sure we have similar
+# setup for all repod"). The gate is its own workflow now: it reads the reports the coverage run
+# produced, merges them, gates the merge at 100 and records the point. What it measures and what it
+# requires is unchanged; where it lives is not.
+on:
+  workflow_run:
+    workflows: ["coverage"]
+    types: [completed]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: read
+
+concurrency:
+  group: coverage-gate-${{ github.event.workflow_run.head_sha || github.sha }}
+  cancel-in-progress: false
+
+jobs:
+  gate:
+    # Even when the device run failed: a failed instrumented run still leaves the execution data
+    # the tests that did run produced, and the per-file list is what says what to fix. The job below
+    # refuses to gate when either half's data is missing, so this cannot turn into a green gate
+    # over half the evidence.
+    if: ${{ github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion != 'cancelled' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.7"
+      # The classes the line numbers belong to, built without the device coverage flag: the
+      # instrumented build rewrites its own copy, and a report over instrumented classes measures
+      # the instrumenter. This is the same source, uninstrumented.
+      - name: Build the classes the report is read against
+        run: gradle --no-daemon :app:compileDebugKotlin :app:compileDebugJavaWithJavac
+      - name: Download the JVM execution data
+        uses: actions/download-artifact@v4
+        with:
+          run-id: ${{ github.event.workflow_run.id }}
+          github-token: ${{ github.token }}
+          name: coverage-unit
+          path: unit-coverage
+      - name: Download the device execution data
+        uses: actions/download-artifact@v4
+        with:
+          run-id: ${{ github.event.workflow_run.id }}
+          github-token: ${{ github.token }}
+          name: coverage-device
+          path: device-coverage
+      - name: Both runs have to be here
+        # A missing half is a failed gate, not a smaller one: the figure would otherwise describe
+        # the JVM alone and read as if a device had been measured.
+        run: |
+          test -n "$(find unit-coverage -name '*.exec' | head -1)" || { echo "no JVM execution data"; exit 1; }
+          test -n "$(find device-coverage -name '*.exec' | head -1)" || { echo "no device execution data"; exit 1; }
+          mkdir -p app/build/jacoco-parts
+          i=0
+          for f in $(find unit-coverage device-coverage -name '*.exec'); do
+            i=$((i+1)); cp "$f" "app/build/jacoco-parts/part-$i.exec"
+          done
+          echo "merged from $i execution files"
+      - name: The gate can still fail
+        # Run before the real gate: a gate that cannot tell a missed line from a covered one would
+        # print 100 for this repository's red runs too.
+        run: python3 -m unittest tools.test_coverage_gate tools.test_device_ready -v
+      - name: Merged report
+        run: gradle --no-daemon :app:mergedCoverageReport
+      - name: Coverage gate
+        run: python3 tools/coverage-gate.py --report app/build/reports/jacoco/merged/merged.xml
+      - name: Keep the merged report the gate read
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: kokok-coverage-${{ github.sha }}
+          path: |
+            app/build/reports/jacoco/merged/**
+          if-no-files-found: warn
+          retention-days: 7
+      - name: Keep the test results the report came from
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: kokok-test-results-${{ github.sha }}
+          path: |
+            app/build/test-results/testDebugUnitTest/**
+          if-no-files-found: warn
+          retention-days: 7
+      - name: Keep the compiled classes for this run
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: kokok-classes-${{ github.sha }}
+          path: |
+            app/build/intermediates/javac/debug/**/classes
+            app/build/tmp/kotlin-classes/debug
+          if-no-files-found: warn
+          retention-days: 7
+      - name: Record this run's coverage in the repository
+        # One point per run, keyed on the run id, so a re-run cannot duplicate it. always(): a
+        # repository below its gate is the one whose history matters most. Not on pull_request: a
+        # PR head is a merge commit in a detached checkout, so there is nothing to push to.
+        if: always() && github.event_name != 'pull_request'
+        run: |
+          test -f app/build/reports/jacoco/merged/merged.xml || { echo "no merged report found, so nothing was recorded"; exit 0; }
+          mkdir -p coverage-point
+          python3 tools/coverage_point.py --jacoco app/build/reports/jacoco/merged/merged.xml --history coverage-point/point.json
+      - name: Upload this run's point for the recorder
+        if: always() && github.event_name != 'pull_request'
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage-point
+          path: coverage-point/point.json
+          if-no-files-found: ignore
+          retention-days: 7
