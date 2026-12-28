@@ -131,6 +131,25 @@ class CoverageSeamsTest {
     }
 
     @Test
+    fun theModelIsReleasedAndTheWindowZeroedEitherWay() {
+        // Two closes: one that works, and one that refuses because the interpreter is still in use.
+        // The night's last window must not stay in memory either way.
+        for (closeRefuses in listOf(false, true)) {
+            val input = java.nio.ByteBuffer.allocateDirect(NightNoiseModel.WINDOW * 4)
+                .order(java.nio.ByteOrder.nativeOrder())
+            input.asFloatBuffer().put(FloatArray(NightNoiseModel.WINDOW) { 0.5f })
+            YamnetSnoreClassifier.closeModel(input) {
+                if (closeRefuses) throw IllegalStateException("the interpreter is in use")
+            }
+            val after = FloatArray(NightNoiseModel.WINDOW)
+            input.rewind()
+            input.asFloatBuffer().get(after)
+            assertTrue("the window has to be gone with closeRefuses=$closeRefuses, got ${after.take(3)}",
+                after.all { it == 0f })
+        }
+    }
+
+    @Test
     fun aLockedPhoneWithAnEmptyMirrorReadsAsNoAlarms() {
         val userManager = org.robolectric.Shadows.shadowOf(
             context.getSystemService(android.os.UserManager::class.java))

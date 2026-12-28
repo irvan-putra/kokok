@@ -24,9 +24,7 @@ class YamnetSnoreClassifier private constructor(private val interpreter: Interpr
     }
 
     override fun close() {
-        try { interpreter.close() } catch (e: Exception) {}
-        input.rewind()
-        for (i in 0 until NightNoiseModel.WINDOW) input.putFloat(0f)
+        closeModel(input) { interpreter.close() }
     }
 
     companion object {
@@ -38,6 +36,18 @@ class YamnetSnoreClassifier private constructor(private val interpreter: Interpr
          */
         internal var readModel: (Context) -> ByteArray =
             { c -> c.assets.open("yamnet.tflite").use { it.readBytes() } }
+
+        /**
+         * Lets the model go, then zeroes the buffer whatever the close did: a native close refuses
+         * while the interpreter is in use, and the night's last window must not stay in memory
+         * either way. Named so a test drives the refusal - a healthy phone never makes its own
+         * close throw, and a JVM cannot load the model to try.
+         */
+        internal fun closeModel(input: ByteBuffer, close: () -> Unit) {
+            try { close() } catch (e: Exception) {}
+            input.rewind()
+            for (i in 0 until NightNoiseModel.WINDOW) input.putFloat(0f)
+        }
 
         fun open(c: Context): SnoreClassifier? = try {
             val bytes = readModel(c)
