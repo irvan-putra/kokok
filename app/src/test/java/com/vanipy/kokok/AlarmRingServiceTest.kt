@@ -1,8 +1,11 @@
 package com.vanipy.kokok
 
+import android.content.Context
 import android.content.Intent
+import android.os.PowerManager
 import org.junit.After
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertSame
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -64,6 +67,18 @@ class AlarmRingServiceTest {
     @Test
     fun destroyingAfterACreateReleasesTheWakeLockItTook() {
         val controller = Robolectric.buildService(AlarmRingService::class.java).create()
+        controller.destroy()
+    }
+
+    @Test
+    fun destroyingWithALockItNoLongerHoldsReleasesNothing() {
+        val controller = Robolectric.buildService(AlarmRingService::class.java).create()
+        // A lock the service still has but no longer holds: the four-hour cap has passed, so the
+        // teardown must not release it a second time.
+        val expired = (context.getSystemService(Context.POWER_SERVICE) as PowerManager)
+            .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "kokok:ring-service-expired")
+        controller.get().wakeLock = expired
+        assertSame("the service holds the lock it was handed", expired, controller.get().wakeLock)
         controller.destroy()
     }
 

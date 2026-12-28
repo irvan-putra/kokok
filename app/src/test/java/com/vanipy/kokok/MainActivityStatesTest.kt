@@ -173,6 +173,26 @@ class MainActivityStatesTest {
     }
 
     @Test
+    fun theSleepConfirmationContinuesIntoTheSwitch() {
+        val original = SleepMonitoring.playCode
+        SleepMonitoring.playCode = { com.google.android.gms.common.ConnectionResult.SERVICE_MISSING }
+        try {
+            val activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
+            // Continue is the button that switches the estimate on: pressing it has to reach
+            // enableSleep(), which is what says why it stopped when the provider is missing.
+            activity.confirmEnableSleep()
+                .getButton(android.app.AlertDialog.BUTTON_POSITIVE)
+                .performClick()
+            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+            val said = org.robolectric.shadows.ShadowToast.getTextOfLatestToast() ?: ""
+            assertTrue("the confirmation has to lead into the switch, got: $said",
+                said.contains("Google Play services"))
+        } finally {
+            SleepMonitoring.playCode = original
+        }
+    }
+
+    @Test
     fun enablingSleepWithoutThePermissionAsksForItInsteadOfSwitchingOn() {
         val original = SleepMonitoring.playCode
         SleepMonitoring.playCode = { com.google.android.gms.common.ConnectionResult.SUCCESS }

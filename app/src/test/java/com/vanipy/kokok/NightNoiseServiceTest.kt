@@ -1,11 +1,15 @@
 package com.vanipy.kokok
 
 import android.Manifest
+import android.content.Context
 import android.content.Intent
+import android.os.PowerManager
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -47,6 +51,25 @@ class NightNoiseServiceTest {
         val controller = Robolectric.buildService(NightNoiseService::class.java).create()
         controller.get().onStartCommand(intent, 0, 1)
         return controller
+    }
+
+    @Test
+    fun theShippedFactoryKeepsLevelsOnlyWhenTheModelCannotLoad() {
+        // The factory a phone really uses. The bundled model is the phone's, so on a JVM it cannot
+        // load and the answer is null - the arm that keeps the night on sound levels only.
+        assertNull(originalFactory(context))
+    }
+
+    @Test
+    fun destroyingWithAWakeLockItNoLongerHoldsReleasesNothing() {
+        val controller = Robolectric.buildService(NightNoiseService::class.java).create()
+        // The lock is still there but no longer held: past the cap Android has dropped it, and the
+        // teardown must not release it again.
+        val expired = (context.getSystemService(Context.POWER_SERVICE) as PowerManager)
+            .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "kokok:night-noise-expired")
+        controller.get().wakeLock = expired
+        assertSame("the session holds the lock it was handed", expired, controller.get().wakeLock)
+        controller.destroy()
     }
 
     @Test

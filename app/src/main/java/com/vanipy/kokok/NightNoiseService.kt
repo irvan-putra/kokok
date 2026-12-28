@@ -28,7 +28,11 @@ class NightNoiseService : Service() {
     private var thread: Thread? = null
     @Volatile private var running = false
     @Volatile private var reason = "Stopped because an alarm rang."
-    private var wakeLock: PowerManager.WakeLock? = null
+    /**
+     * The lock the session holds the process with. Named rather than private so a test can hand the
+     * service a lock it does not hold: past the cap Android has already dropped it.
+     */
+    internal var wakeLock: PowerManager.WakeLock? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) { reason = "Stopped by you."; stopSelf(); return START_NOT_STICKY }

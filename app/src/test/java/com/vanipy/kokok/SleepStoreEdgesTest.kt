@@ -96,6 +96,19 @@ class SleepStoreEdgesTest {
     }
 
     @Test
+    fun aSegmentThatSharesItsStartButNotItsEndIsKept() {
+        SleepStore.setEnabled(context, true)
+        val now = System.currentTimeMillis()
+        SleepStore.segment(context, now - 3_600_000, now - 1_800_000, 0)
+        // Same start, a different end: a different window, so the first row is not replaced.
+        SleepStore.segment(context, now - 3_600_000, now - 900_000, 0)
+        val summary = SleepStore.summary(context)
+        val first = summary.indexOf("Estimated:")
+        assertTrue("both windows have to be stored, got: $summary",
+            first >= 0 && summary.indexOf("Estimated:", first + 1) >= 0)
+    }
+
+    @Test
     fun theSameSegmentTwiceIsStoredOnce() {
         SleepStore.setEnabled(context, true)
         val now = System.currentTimeMillis()

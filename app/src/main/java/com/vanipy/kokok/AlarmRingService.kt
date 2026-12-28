@@ -17,7 +17,12 @@ import android.os.PowerManager
  *  until snooze or dismiss stops it. */
 class AlarmRingService : Service() {
 
-    private var wakeLock: PowerManager.WakeLock? = null
+    /**
+     * The lock the ring holds the process with. Named rather than private so a test can hand the
+     * service a lock it does not hold: past the four-hour cap Android has already dropped it, and
+     * that teardown is a real path, not a defensive one.
+     */
+    internal var wakeLock: PowerManager.WakeLock? = null
 
     override fun onCreate() {
         super.onCreate()

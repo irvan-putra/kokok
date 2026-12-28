@@ -187,4 +187,39 @@ public class FeedModelTest {
         assertEquals("only the alarm whose time moved is scheduled", 1, p.toSchedule.size());
         assertEquals("moved", p.toSchedule.get(0).id);
     }
+
+    @Test
+    public void aNullTombstoneSetAppliesTheFeedLikeAnEmptyOne() throws Exception {
+        long now = 1_000_000L;
+        Map<String, FeedStore.StoredAlarm> stored = new HashMap<>();
+        // The five-argument apply is public and takes a Set: a caller with no cleared history passes
+        // nothing rather than an empty set, and that must schedule exactly as an empty set does.
+        FeedModel.Plan p = FeedModel.apply(feed(2, alarm("a", now + 60_000)), 0, stored, null, now);
+        assertEquals(1, p.toSchedule.size());
+        assertEquals("a", p.toSchedule.get(0).id);
+    }
+
+    @Test
+    public void aMissedAlarmIsTerminalLikeAFiredOne() throws Exception {
+        long now = 1_000_000L;
+        Map<String, FeedStore.StoredAlarm> stored = new HashMap<>();
+        stored.put("m", new FeedStore.StoredAlarm("m", "old", now + 60_000, 9, "missed", false));
+        FeedModel.Plan p = FeedModel.apply(feed(2, alarm("m", now + 60_000)), 0, stored, now);
+        assertEquals("a missed alarm never rings again", 0, p.toSchedule.size());
+        assertEquals(0, p.toRingNow.size());
+    }
+
+    @Test
+    public void aScheduledAlarmWhoseSnoozeChangedIsAppliedAgain() throws Exception {
+        long now = 1_000_000L;
+        Map<String, FeedStore.StoredAlarm> stored = new HashMap<>();
+        FeedModel.Feed f = feed(2, alarm("a", now + 60_000));
+        FeedModel.Alarm a = f.alarms.get(0);
+        // The ring time is the same and the snooze is not, so this is not the alarm the store
+        // already has: the feed's version is applied rather than kept.
+        stored.put("a", new FeedStore.StoredAlarm("a", a.label, a.atMillis, a.snooze + 5, "scheduled"));
+        FeedModel.Plan p = FeedModel.apply(f, 0, stored, now);
+        assertEquals(1, p.toSchedule.size());
+        assertEquals(a.snooze, p.toSchedule.get(0).snooze);
+    }
 }

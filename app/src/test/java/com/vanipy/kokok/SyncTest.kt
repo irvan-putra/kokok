@@ -112,6 +112,25 @@ class SyncTest {
     }
 
     @Test
+    fun aShippedBuildRefusesTheLoopbackHostAsWell() {
+        val original = Sync.debugBuild
+        // A release build has no synthetic host: the loopback a debug build may read is refused
+        // before any connection, exactly like any other plain-http address.
+        Sync.debugBuild = false
+        try {
+            with(FeedStore) { context.feedUrl = "http://10.0.2.2/feed" }
+            try {
+                Sync.fetchAndApply(context)
+                fail("a shipped build reads https only")
+            } catch (e: IllegalArgumentException) {
+                assertTrue(e.message!!.contains("https"))
+            }
+        } finally {
+            Sync.debugBuild = original
+        }
+    }
+
+    @Test
     fun aPlainHttpUrlIsRefusedBeforeAnyConnection() {
         with(FeedStore) { context.feedUrl = "http://example.org/feed" }
         try {

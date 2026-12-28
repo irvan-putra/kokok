@@ -22,6 +22,14 @@ import java.net.URL
 object Sync {
     private const val JOB_ID = 41
 
+    /**
+     * True in a build that may also read the emulator's loopback, false in a shipped one. Named so
+     * a test drives the rule a release build follows - the loopback refused - without building a
+     * release APK: a phone reads the build's own flag and changes nothing.
+     */
+    @Volatile
+    internal var debugBuild: Boolean = BuildConfig.DEBUG
+
     fun scheduleJob(context: Context) {
         // Pairing and feed keys stay credential-private. Resume network work
         // only after unlock; local alarm recovery never depends on this job.
@@ -55,7 +63,7 @@ object Sync {
     fun fetchAndApply(context: Context): Outcome {
         val url = context.feedUrl
         // https only; debug builds also accept the emulator host loopback for synthetic tests
-        val syntheticHost = BuildConfig.DEBUG && url.startsWith("http://10.0.2.2")
+        val syntheticHost = debugBuild && url.startsWith("http://10.0.2.2")
         require(url.startsWith("https://") || syntheticHost) { "feed URL must be https" }
         val conn = URL(url).openConnection() as HttpURLConnection
         conn.instanceFollowRedirects = false
