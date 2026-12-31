@@ -98,6 +98,18 @@ jobs:
             app/build/test-results/testDebugUnitTest/**
           if-no-files-found: warn
           retention-days: 7
+      - name: The unit test report the coverage run kept
+        # The tests do not run in this job - it merges the two execution-data halves and builds
+        # the merged report - so the XML the next step keeps was never written here, and the
+        # upload failed on every push with "No files were found" (run 52970537053). It comes from
+        # the run that produced it, through the same run-id the execution data uses above.
+        uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          run-id: ${{ github.event.workflow_run.id }}
+          github-token: ${{ github.token }}
+          name: unit-test-results
+          path: app/build/test-results/testDebugUnitTest
       - name: Keep the unit test report
         # always(): a failing test is the one whose report matters, and an upload
         # that only runs when everything passed keeps nothing on the run that
