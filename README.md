@@ -225,3 +225,7 @@ Ideas, not built yet.
 ---
 
 Built with AI assistance (Instinct and others). Not everything has been reviewed by Irvan.
+- [#2 Night-listening pill](https://github.com/irvan-putra/kokok/issues/2)
+- [#3 Redo the sleep experiment](https://github.com/irvan-putra/kokok/issues/3)
+- [#6 Mutation testing: PIT on the JVM unit tests, the gate and the first measurement](https://github.com/irvan-putra/kokok/issues/6)
+- [#11 the code-rollback fixture fetches a commit no branch holds](https://github.com/irvan-putra/kokok/issues/11)
