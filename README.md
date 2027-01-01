@@ -220,12 +220,10 @@ Ideas, not built yet.
 
 - **Night-listening pill (idea).** Night listening already runs as a foreground service with a visible notification. On Android 16, promote that notification to a Live Update: a status-bar chip showing that listening is on, with a Stop action, so the session is visible and stoppable without opening the app. Everything else stays as it is: microphone indicator, in-memory buffers only, no recordings. It exists only during a real listening session; below Android 16 the notification is unchanged. Background: [Continue Reading pill](https://vanipy.com/kaji/continue-reading-pill/). Nothing built. Tracked as issue #2.
 - **Redo the sleep experiment (idea).** Rethink on-device sleep monitoring from the phone's own signals, including the wake-timing idea (an alarm that aims for a good moment inside an agreed wake window) that was discussed but never agreed or built. Open questions carried over from that discussion: whether input stays phone-only or includes a wearable, and what wake window to use. The shipped optional experiments stay as they are: estimated sleep (0.2.0), night noise levels (0.4.0) and the snoring estimate (0.5.0). Existing alarms are untouched. Nothing built. Tracked as issue #3.
-- [Mutation testing: PIT on the JVM unit tests, the gate and the first measurement](https://github.com/irvan-putra/kokok/issues/6)
 
 ---
 
 Built with AI assistance (Instinct and others). Not everything has been reviewed by Irvan.
 - [#2 Night-listening pill](https://github.com/irvan-putra/kokok/issues/2)
 - [#3 Redo the sleep experiment](https://github.com/irvan-putra/kokok/issues/3)
-- [#6 Mutation testing: PIT on the JVM unit tests, the gate and the first measurement](https://github.com/irvan-putra/kokok/issues/6)
 - [#11 the code-rollback fixture fetches a commit no branch holds](https://github.com/irvan-putra/kokok/issues/11)
