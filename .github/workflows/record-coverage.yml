@@ -10,6 +10,9 @@ on:
   workflow_run:
     workflows: ["coverage gate"]
     types: [completed]
+env:
+  # The patuh commit the recorder and the appender come from. Moved by patuh's tools/bump_pins.py.
+  RATCHET_REF: 7a2efa2d69ecd5d8806c25208cf8a6c6cf6c98b0
 permissions:
   contents: write
 concurrency:
@@ -37,7 +40,13 @@ jobs:
           run-id: ${{ github.event.workflow_run.id }}
           github-token: ${{ secrets.GITHUB_TOKEN }}
           path: point
+      - name: Fetch the recorder and the appender
+        # Neither is carried in this repository: both come from patuh at RATCHET_REF, so every
+        # repository places its point by the same rule. A fetch that fails fails this step rather
+        # than writing a history no one can compare.
+        if: always()
+        run: sh ci/fetch-recorder.sh
       - name: Write it into the history, that file alone
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: python3 tools/record_coverage_point.py --point point/point.json
+        run: python3 "$RUNNER_TEMP/record_coverage_point.py" --point point/point.json
