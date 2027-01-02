@@ -13,9 +13,10 @@ set -eu
 ref="${RATCHET_REF:?RATCHET_REF is not set; the pin lives in the workflow that records this repository}"
 dir="${RUNNER_TEMP:-/tmp}"
 
-# The recorder writes a point; the appender places it in the history. Both come from the same
-# commit, because a point's shape and the rule that places it are one contract.
-for file in coverage_point record_coverage_point; do
+# The recorder writes a point, the appender places it in the history, and the ratchet judges a
+# run against the floor that history records. All three come from the same commit, because a
+# point's shape, the rule that places it and the floor read from it are one contract.
+for file in coverage_point record_coverage_point coverage_ratchet; do
   url="https://raw.githubusercontent.com/irvan-putra/patuh/$ref/tools/$file.py"
   curl -fsSL --retry 3 --retry-delay 2 "$url" -o "$dir/$file.py"
   echo "$file $(sha256sum "$dir/$file.py" | cut -c1-12) from patuh $ref"
