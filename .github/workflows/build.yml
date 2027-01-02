@@ -25,7 +25,7 @@ permissions:
 
 jobs:
   consistency:
-    uses: irvan-putra/patuh/.github/workflows/release-gate.yml@f31f0ee09009fee8a598f5e5edfca459c9219657
+    uses: irvan-putra/patuh/.github/workflows/release-gate.yml@5790e934361c918657a50a22633200ca3baeb5e3
     with:
       app: kokok
       published: false
@@ -203,7 +203,7 @@ jobs:
 
   candidate-bytes:
     needs: release
-    uses: irvan-putra/patuh/.github/workflows/release-gate.yml@f31f0ee09009fee8a598f5e5edfca459c9219657
+    uses: irvan-putra/patuh/.github/workflows/release-gate.yml@5790e934361c918657a50a22633200ca3baeb5e3
     with:
       app: kokok
       published: false
@@ -259,7 +259,7 @@ jobs:
 
   verify-published:
     needs: publish
-    uses: irvan-putra/patuh/.github/workflows/release-gate.yml@f31f0ee09009fee8a598f5e5edfca459c9219657
+    uses: irvan-putra/patuh/.github/workflows/release-gate.yml@5790e934361c918657a50a22633200ca3baeb5e3
     with:
       app: kokok
       published: true
