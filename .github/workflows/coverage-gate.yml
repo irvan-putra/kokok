@@ -15,7 +15,7 @@ on:
 
 env:
   # The patuh commit this repository records from. Moved by patuh's tools/bump_pins.py.
-  RATCHET_REF: 7a2efa2d69ecd5d8806c25208cf8a6c6cf6c98b0
+  RATCHET_REF: 063e08c2e3f188202ed532f4e9597666899a8fa4
 permissions:
   contents: write
   actions: read
