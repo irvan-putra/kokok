@@ -160,7 +160,12 @@ jobs:
         # One point per run, keyed on the run id, so a re-run cannot duplicate it. always(): a
         # repository below its gate is the one whose history matters most. Not on pull_request: a
         # PR head is a merge commit in a detached checkout, so there is nothing to push to.
-        if: always() && github.event_name != 'pull_request'
+        # The run this gate reads has to have passed for a point to be written (patuh#76). This
+        # workflow triggers on `workflow_run`, so the tests are not steps here and neither a step
+        # outcome nor a `needs` applies: the answer is the triggering run's own conclusion. A
+        # dispatch has no triggering run and records what it measured, as before. The gate and the
+        # floor above still run whatever happened.
+        if: always() && github.event_name != 'pull_request' && (github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success')
         run: |
           test -f app/build/reports/jacoco/merged/merged.xml || { echo "no merged report found, so nothing was recorded"; exit 0; }
           mkdir -p coverage-point
