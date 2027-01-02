@@ -12,7 +12,7 @@ on:
     types: [completed]
 env:
   # The patuh commit the recorder and the appender come from. Moved by patuh's tools/bump_pins.py.
-  RATCHET_REF: 063e08c2e3f188202ed532f4e9597666899a8fa4
+  RATCHET_REF: e1df554f61aa430b94f2985683df61d39bd307a8
 permissions:
   contents: write
 concurrency:
